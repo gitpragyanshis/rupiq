@@ -1,0 +1,22 @@
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="@Paths.GetValueOrDefault(Name, Paths["Bills"])" />
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    static readonly Dictionary<string,string> Paths = new()
+    {
+        ["Overview"]="M3 3h7v10H3z M14 3h7v6h-7z M3 17h7v4H3z M14 13h7v8h-7z",
+        ["Transactions"]="M3 7h18l-4-4M21 17H3l4 4",
+        ["Categories"]="M10 3a9 9 0 1 0 11 11H10z M14 2v8h8a9 9 0 0 0-8-8",
+        ["Upload"]="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5",
+        ["Add"]="M12 4v16M4 12h16",
+        ["Groceries"]="M2 4h3l3 12h11l3-9H6M10 20a1 1 0 1 0 0 .1M18 20a1 1 0 1 0 0 .1",
+        ["Dining"]="M4 3v6q3 4 6 0V3M7 3v18M18 21V3q-5 3-4 11h4",
+        ["Travel"]="M3 15l2-8q0-2 3-2h8q3 0 3 2l2 8v5h-3v-2H6v2H3zM5 11h14M7 15h1m8 0h1",
+        ["Shopping"]="M4 8h16l1 13H3zM8 10V6a4 4 0 0 1 8 0v4",
+        ["Bills"]="M5 3h14v18l-4-2-3 2-3-2-4 2zM9 8h6m-6 5h4",
+        ["Calendar"]="M3 5h18v16H3zM7 3v4m10-4v4M3 11h18",
+        ["Close"]="M5 5l14 14M5 19L19 5"
+    };
+}

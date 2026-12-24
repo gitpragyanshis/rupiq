@@ -12,6 +12,7 @@
     <Project Path="src/Rupiq.Core/Rupiq.Core.csproj" />
     <Project Path="src/Rupiq.Grains/Rupiq.Grains.csproj" />
     <Project Path="src/Rupiq.Infrastructure/Rupiq.Infrastructure.csproj" />
+    <Project Path="src/Rupiq.Seeder/Rupiq.Seeder.csproj" />
     <Project Path="src/Rupiq.ServiceDefaults/Rupiq.ServiceDefaults.csproj" />
     <Project Path="src/Rupiq.Web/Rupiq.Web.csproj" />
   </Folder>

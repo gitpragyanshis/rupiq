@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components" />
+    <ProjectReference Include="../Rupiq.ServiceDefaults/Rupiq.ServiceDefaults.csproj" />
+    <ProjectReference Include="../Rupiq.Contracts/Rupiq.Contracts.csproj" />
+  </ItemGroup>
+</Project>

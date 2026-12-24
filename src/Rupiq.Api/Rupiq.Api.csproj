@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Orleans.Server" />
+    <ProjectReference Include="../Rupiq.ServiceDefaults/Rupiq.ServiceDefaults.csproj" />
+    <ProjectReference Include="../Rupiq.Contracts/Rupiq.Contracts.csproj" />
+    <ProjectReference Include="../Rupiq.Infrastructure/Rupiq.Infrastructure.csproj" />
+    <ProjectReference Include="../Rupiq.Grains/Rupiq.Grains.csproj" />
+    <ProjectReference Include="../Rupiq.AI/Rupiq.AI.csproj" />
+  </ItemGroup>
+</Project>

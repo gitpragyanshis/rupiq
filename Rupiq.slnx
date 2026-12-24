@@ -1,0 +1,21 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/src/">
+    <Project Path="src/Rupiq.AI/Rupiq.AI.csproj" />
+    <Project Path="src/Rupiq.Api/Rupiq.Api.csproj" />
+    <Project Path="src/Rupiq.AppHost/Rupiq.AppHost.csproj" />
+    <Project Path="src/Rupiq.Contracts/Rupiq.Contracts.csproj" />
+    <Project Path="src/Rupiq.Core/Rupiq.Core.csproj" />
+    <Project Path="src/Rupiq.Grains/Rupiq.Grains.csproj" />
+    <Project Path="src/Rupiq.Infrastructure/Rupiq.Infrastructure.csproj" />
+    <Project Path="src/Rupiq.ServiceDefaults/Rupiq.ServiceDefaults.csproj" />
+    <Project Path="src/Rupiq.Web/Rupiq.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Rupiq.Tests/Rupiq.Tests.csproj" />
+  </Folder>
+</Solution>

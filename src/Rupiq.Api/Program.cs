@@ -9,4 +9,5 @@ builder.Services.AddDbContext<RupiqDbContext>(options =>
 
 var app = builder.Build();
 app.MapHealthChecks("/health");
+app.MapExpenses();
 app.Run();

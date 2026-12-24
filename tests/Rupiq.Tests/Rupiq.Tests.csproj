@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <ProjectReference Include="../../src/Rupiq.Core/Rupiq.Core.csproj" />
+    <ProjectReference Include="../../src/Rupiq.Contracts/Rupiq.Contracts.csproj" />
+  </ItemGroup>
+</Project>

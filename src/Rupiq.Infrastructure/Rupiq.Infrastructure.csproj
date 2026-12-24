@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Pgvector.EntityFrameworkCore" />
+    <PackageReference Include="Azure.Storage.Blobs" />
+    <PackageReference Include="StackExchange.Redis" />
+    <ProjectReference Include="../Rupiq.Core/Rupiq.Core.csproj" />
+  </ItemGroup>
+</Project>

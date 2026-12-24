@@ -31,10 +31,26 @@ namespace Rupiq.Infrastructure.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateOnly?>("BillDate")
+                        .HasColumnType("date")
+                        .HasColumnName("bill_date");
+
                     b.Property<string>("BlobName")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("blob_name");
+
+                    b.Property<string>("Category")
+                        .HasColumnType("text")
+                        .HasColumnName("category");
+
+                    b.Property<string>("ContentHash")
+                        .HasColumnType("text")
+                        .HasColumnName("content_hash");
+
+                    b.Property<string>("ContentType")
+                        .HasColumnType("text")
+                        .HasColumnName("content_type");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .ValueGeneratedOnAdd()
@@ -49,14 +65,59 @@ namespace Rupiq.Infrastructure.Data.Migrations
                         .HasColumnName("created_by")
                         .HasDefaultValueSql("coalesce(nullif(current_setting('rupiq.actor', true), ''), 'system')");
 
+                    b.Property<string>("DocumentType")
+                        .HasColumnType("text")
+                        .HasColumnName("document_type");
+
+                    b.Property<string>("FileName")
+                        .HasColumnType("text")
+                        .HasColumnName("file_name");
+
+                    b.Property<long>("FileSize")
+                        .HasColumnType("bigint")
+                        .HasColumnName("file_size");
+
+                    b.Property<bool>("Handwritten")
+                        .HasColumnType("boolean")
+                        .HasColumnName("handwritten");
+
+                    b.Property<string>("JobId")
+                        .HasColumnType("text")
+                        .HasColumnName("job_id");
+
+                    b.Property<string>("Language")
+                        .HasColumnType("text")
+                        .HasColumnName("language");
+
+                    b.Property<string>("Merchant")
+                        .HasColumnType("text")
+                        .HasColumnName("merchant");
+
                     b.Property<JsonElement?>("Metadata")
                         .HasColumnType("jsonb")
                         .HasColumnName("metadata");
 
+                    b.Property<string>("Notice")
+                        .HasColumnType("text")
+                        .HasColumnName("notice");
+
+                    b.Property<int>("PollCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("poll_count");
+
+                    b.Property<string>("Source")
+                        .HasColumnType("text")
+                        .HasColumnName("source");
+
                     b.Property<string>("Stage")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("stage");
+
+                    b.Property<long?>("TotalMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("total_minor");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .ValueGeneratedOnAddOrUpdate()
@@ -81,9 +142,16 @@ namespace Rupiq.Infrastructure.Data.Migrations
                     b.HasAlternateKey("UserId", "Id")
                         .HasName("ak_bills_user_id_id");
 
+                    b.HasIndex("Stage", "UpdatedAt")
+                        .HasDatabaseName("ix_bills_stage_updated_at");
+
                     b.HasIndex("UserId", "BlobName")
                         .IsUnique()
                         .HasDatabaseName("ix_bills_user_id_blob_name");
+
+                    b.HasIndex("UserId", "ContentHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bills_user_id_content_hash");
 
                     b.ToTable("bills", (string)null);
                 });

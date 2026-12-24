@@ -22,93 +22,100 @@
         }
     </nav>
     <main>
-        <div class="bar">
-            <h1>@(section)</h1>
-            <label class="period"><Glyph Name="Calendar" />
-                <select aria-label="Statement month" @bind="offset">
-                    @foreach (var period in Months)
-                    {
-                        <option value="@Offset(period)">@period.ToString("MMMM yyyy", India)</option>
-                    }
-                </select>
-            </label>
-            <button @onclick='() => Open("Upload bill")'><Glyph Name="Upload" />Upload bill</button>
-            <button class="primary" @onclick='() => Open("Add expense")'><Glyph Name="Add" />Add expense</button>
-        </div>
-        <div class="panels">
-            @if (section == "Overview")
-            {
-                <article>
-                    <h2>Spending trend</h2>
-                    <div class="total">@Money(Total)</div>
-                    <div class="comparison">
-                        @if (Previous > 0)
+        @if (section == "Receipts")
+        {
+            <ReceiptChat Categories="Categories" Today="today" Saved="ReceiptSaved" />
+        }
+        else
+        {
+            <div class="bar">
+                <h1>@(section)</h1>
+                <label class="period"><Glyph Name="Calendar" />
+                    <select aria-label="Statement month" @bind="offset">
+                        @foreach (var period in Months)
                         {
-                            <strong class="@(Total > Previous ? "higher" : "")">@(Total > Previous ? "↑" : Total < Previous ? "↓" : "") @Math.Abs(((decimal)Total / Previous - 1) * 100).ToString("0.#")%</strong>
-                            <span>vs. @month.AddMonths(-1).ToString("MMMM", India) through day @Math.Min(LastDay, month.AddDays(-1).Day)</span>
+                            <option value="@Offset(period)">@period.ToString("MMMM yyyy", India)</option>
                         }
-                        else
-                        {
-                            <span>No spending recorded for the prior period</span>
-                        }
-                    </div>
-                    <div class="graph">
-                        @for (int i = 0; i <= 4; i++)
-                        {
-                            <div class="gridline" style="top:@(25*i)%"><span>@(i == 4 ? "₹0" : $"₹{Number(Ceiling*(4-i)/ChartStep)}k")</span></div>
-                        }
-                        <svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Cumulative expenses through day @LastDay, @Money(Total) compared with @Money(Previous) last month">
-                            <defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#7565ec" stop-opacity=".24"/><stop offset="1" stop-color="#7565ec" stop-opacity=".02"/></linearGradient></defs>
-                            <polygon points="0,200 @Points(month) 600,200" fill="url(#fill)" />
-                            <polyline points="@Points(month.AddMonths(-1))" fill="none" stroke="#9996ad" stroke-width="2" stroke-dasharray="5 5" />
-                            <polyline points="@Points(month)" fill="none" stroke="#6454d9" stroke-width="3" stroke-linejoin="round" />
-                        </svg>
-                        <div class="dates">
-                            @for (int i = 0; i < 6; i++)
+                    </select>
+                </label>
+                <button @onclick='() => section = "Receipts"'><Glyph Name="Upload" />Upload bill</button>
+                <button class="primary" @onclick='() => Open("Add expense")'><Glyph Name="Add" />Add expense</button>
+            </div>
+            <div class="panels">
+                @if (section == "Overview")
+                {
+                    <article>
+                        <h2>Spending trend</h2>
+                        <div class="total">@Money(Total)</div>
+                        <div class="comparison">
+                            @if (Previous > 0)
                             {
-                                <span>@(1 + (int)Math.Round(i*(LastDay-1)/5d))</span>
+                                <strong class="@(Total > Previous ? "higher" : "")">@(Total > Previous ? "↑" : Total < Previous ? "↓" : "") @Math.Abs(((decimal)Total / Previous - 1) * 100).ToString("0.#")%</strong>
+                                <span>vs. @month.AddMonths(-1).ToString("MMMM", India) through day @Math.Min(LastDay, month.AddDays(-1).Day)</span>
+                            }
+                            else
+                            {
+                                <span>No spending recorded for the prior period</span>
                             }
                         </div>
-                    </div>
-                    <div class="legend"><span>@MonthName</span><span>@month.AddMonths(-1).ToString("MMMM", India)</span></div>
-                </article>
-            }
-            @if (section != "Transactions")
-            {
-                <article class="breakdown">
-                    <h2>Spending by category</h2>
-                    <div class="ring" style="background:@Ring()"><div><small>Total spent</small><b>@Money(Total)</b></div></div>
-                    @foreach (var group in Groups)
-                    {
-                        <div class="group"><i style="background:@group.Color"></i>@group.Name <b>@Money(group.AmountMinor)</b><small>@((Total == 0 ? 0 : (decimal)group.AmountMinor/Total).ToString("0.#%"))</small></div>
-                    }
-                </article>
-            }
-            @if (section != "Categories")
-            {
-                var rows = Current.Where(e => e.Merchant.Contains(search, StringComparison.OrdinalIgnoreCase) || e.Category.Contains(search, StringComparison.OrdinalIgnoreCase)).Take(section == "Overview" ? 5 : int.MaxValue);
-                <article class="ledger">
-                    <div class="bar">
-                        @if (section == "Overview")
-                        {
-                            <h2>Recent transactions</h2><button class="link" @onclick='() => section = "Transactions"'>View all →</button>
-                        }
-                        else
-                        {
-                            <h2>@MonthName expenses</h2><input type="search" placeholder="Search merchant or category" aria-label="Search expenses" @bind="search" @bind:event="oninput" />
-                        }
-                    </div>
-                    @if (!rows.Any()) { <p>@(search == "" ? "No expenses this month. Add one to get started." : "No matching expenses.")</p> }
-                    @foreach (var row in rows)
-                    {
-                        <div class="entry">
-                            <span class="icon" style="color:@Colors[Array.IndexOf(Categories,row.Category) % Colors.Length]"><Glyph Name="@row.Category" /></span>
-                            <b>@row.Merchant</b><span>@row.Category</span><span>@row.SpentOn.Day @(MonthName[..3])</span><b>−@Money(row.AmountMinor)</b>
+                        <div class="graph">
+                            @for (int i = 0; i <= 4; i++)
+                            {
+                                <div class="gridline" style="top:@(25*i)%"><span>@(i == 4 ? "₹0" : $"₹{Number(Ceiling*(4-i)/ChartStep)}k")</span></div>
+                            }
+                            <svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Cumulative expenses through day @LastDay, @Money(Total) compared with @Money(Previous) last month">
+                                <defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#7565ec" stop-opacity=".24"/><stop offset="1" stop-color="#7565ec" stop-opacity=".02"/></linearGradient></defs>
+                                <polygon points="0,200 @Points(month) 600,200" fill="url(#fill)" />
+                                <polyline points="@Points(month.AddMonths(-1))" fill="none" stroke="#9996ad" stroke-width="2" stroke-dasharray="5 5" />
+                                <polyline points="@Points(month)" fill="none" stroke="#6454d9" stroke-width="3" stroke-linejoin="round" />
+                            </svg>
+                            <div class="dates">
+                                @for (int i = 0; i < 6; i++)
+                                {
+                                    <span>@(1 + (int)Math.Round(i*(LastDay-1)/5d))</span>
+                                }
+                            </div>
                         </div>
-                    }
-                </article>
-            }
-        </div>
+                        <div class="legend"><span>@MonthName</span><span>@month.AddMonths(-1).ToString("MMMM", India)</span></div>
+                    </article>
+                }
+                @if (section != "Transactions")
+                {
+                    <article class="breakdown">
+                        <h2>Spending by category</h2>
+                        <div class="ring" style="background:@Ring()"><div><small>Total spent</small><b>@Money(Total)</b></div></div>
+                        @foreach (var group in Groups)
+                        {
+                            <div class="group"><i style="background:@group.Color"></i>@group.Name <b>@Money(group.AmountMinor)</b><small>@((Total == 0 ? 0 : (decimal)group.AmountMinor/Total).ToString("0.#%"))</small></div>
+                        }
+                    </article>
+                }
+                @if (section != "Categories")
+                {
+                    var rows = Current.Where(e => e.Merchant.Contains(search, StringComparison.OrdinalIgnoreCase) || e.Category.Contains(search, StringComparison.OrdinalIgnoreCase)).Take(section == "Overview" ? 5 : int.MaxValue);
+                    <article class="ledger">
+                        <div class="bar">
+                            @if (section == "Overview")
+                            {
+                                <h2>Recent transactions</h2><button class="link" @onclick='() => section = "Transactions"'>View all →</button>
+                            }
+                            else
+                            {
+                                <h2>@MonthName expenses</h2><input type="search" placeholder="Search merchant or category" aria-label="Search expenses" @bind="search" @bind:event="oninput" />
+                            }
+                        </div>
+                        @if (!rows.Any()) { <p>@(search == "" ? "No expenses this month. Add one to get started." : "No matching expenses.")</p> }
+                        @foreach (var row in rows)
+                        {
+                            <div class="entry">
+                                <span class="icon" style="color:@Colors[Array.IndexOf(Categories,row.Category) % Colors.Length]"><Glyph Name="@row.Category" /></span>
+                                <b>@row.Merchant</b><span>@row.Category</span><span>@row.SpentOn.Day @(MonthName[..3])</span><b>−@Money(row.AmountMinor)</b>
+                            </div>
+                        }
+                    </article>
+                }
+            </div>
+        }
     </main>
 </div>
 @if (dialog != "")
@@ -116,25 +123,15 @@
     <div class="overlay" @onkeydown='e => { if (!saving && e.Key == "Escape") dialog = ""; }'>
         <section role="dialog" aria-modal="true" aria-label="@dialog">
             <div class="bar"><h2>@dialog</h2><button class="link" aria-label="Close" disabled="@saving" @onclick='() => dialog = ""'><Glyph Name="Close" /></button></div>
-            @if (dialog == "Add expense")
-            {
-                <form @onsubmit="Save" @onsubmit:preventDefault>
-                    <small>Saving to your @(sample ? "sample" : "personal") profile.</small>
-                    <label>Merchant<input autofocus required pattern=".*\S.*" maxlength="60" @bind="merchant" /></label>
-                    <label>Amount (₹)<input type="number" step="0.01" min="0.01" max="99999999" required @bind="amount" /></label>
-                    <label>Category<select @bind="category">@foreach (var item in Categories) { <option>@item</option> }</select></label>
-                    <label>Day of @MonthName<input type="number" min="1" max="@LastDay" required @bind="day" /></label>
-                    @if (saveError != "") { <p role="alert">@saveError</p> }
-                    <button class="primary" disabled="@saving">@(saving ? "Saving…" : "Add expense")</button>
-                </form>
-            }
-            else
-            {
-                <p>Choose a receipt photo or PDF to preview its filename. Upload and bill extraction aren't connected yet.</p>
-                <InputFile accept="image/jpeg,image/png,application/pdf" OnChange="e => file = e.File.Name" />
-                <p role="status">@file</p>
-                <button class="primary" @onclick='() => Open("Add expense")'>Enter manually</button>
-            }
+            <form @onsubmit="Save" @onsubmit:preventDefault>
+                <small>Saving to your @(sample ? "sample" : "personal") profile.</small>
+                <label>Merchant<input autofocus required pattern=".*\S.*" maxlength="60" @bind="merchant" /></label>
+                <label>Amount (₹)<input type="number" step="0.01" min="0.01" max="99999999" required @bind="amount" /></label>
+                <label>Category<select @bind="category">@foreach (var item in Categories) { <option>@item</option> }</select></label>
+                <label>Day of @MonthName<input type="number" min="1" max="@LastDay" required @bind="day" /></label>
+                @if (saveError != "") { <p role="alert">@saveError</p> }
+                <button class="primary" disabled="@saving">@(saving ? "Saving…" : "Add expense")</button>
+            </form>
         </section>
     </div>
 }

@@ -9,5 +9,9 @@ public enum BillStage
     AwaitingConfirmation,
     Persisting,
     Completed,
-    Failed
+    Failed,
+    NeedsClarification,
+    ReadyToExtract,
+    Rejected,
+    Discarding
 }

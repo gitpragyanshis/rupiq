@@ -4,7 +4,13 @@ using Aspire.Hosting;
 var builder = DistributedApplication.CreateBuilder(args);
 var sample = builder.Configuration.GetValue<bool>("SeedSampleData").ToString();
 
-var database = builder.AddPostgres("postgres")
+// Keep the same local credentials when Aspire reuses the PostgreSQL volume.
+var password = builder.ExecutionContext.IsRunMode &&
+               !string.IsNullOrEmpty(builder.Configuration["Parameters:rupiq-db-password"])
+    ? builder.AddParameter("rupiq-db-password", secret: true)
+    : null;
+var port = builder.Configuration.GetValue("PostgreSQL:Port", 5432);
+var database = builder.AddPostgres("postgres", password: password, port: port)
     .WithImage("pgvector/pgvector", "pg17")
     .WithDataVolume()
     .AddDatabase("rupiq");

@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="../Rupiq.AI/Rupiq.AI.csproj" />
+    <ProjectReference Include="../Rupiq.Infrastructure/Rupiq.Infrastructure.csproj" />
     <PackageReference Include="Microsoft.Orleans.Sdk" />
     <ProjectReference Include="../Rupiq.Core/Rupiq.Core.csproj" />
   </ItemGroup>

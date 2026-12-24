@@ -10,7 +10,7 @@ public partial class Home
     [Inject] private IHttpClientFactory Clients { get; set; } = default!;
     record Group(string Name, long AmountMinor, string Color);
     static readonly CultureInfo India = CultureInfo.GetCultureInfo("en-IN");
-    static readonly string[] Sections = ["Overview", "Transactions", "Categories"];
+    static readonly string[] Sections = ["Overview", "Transactions", "Categories", "Receipts"];
     string[] Categories = [];
     List<ExpenseItem> expenses = [];
     bool loading = true, saving, sample;
@@ -25,7 +25,7 @@ public partial class Home
     static bool InMonth(ExpenseItem e, DateOnly period) =>
         e.SpentOn.Year == period.Year && e.SpentOn.Month == period.Month;
     static readonly string[] Colors = ["#6454d9", "#269e97", "#518adf", "#eea044", "#cf6596"];
-    string section = "Overview", dialog = "", merchant = "", category = "", search = "", file = "";
+    string section = "Overview", dialog = "", merchant = "", category = "", search = "";
     decimal? amount;
     int LastDay => offset == 0 ? today.Day : DateTime.DaysInMonth(month.Year, month.Month);
     string MonthName => month.ToString("MMMM", India);
@@ -84,11 +84,18 @@ public partial class Home
         finally { loading = false; }
     }
 
+    async Task ReceiptSaved(DateOnly spentOn)
+    {
+        section = "Overview";
+        await LoadAsync();
+        if (error == "") offset = Offset(spentOn);
+    }
+
     void Open(string name)
     {
         dialog = name;
         saveError = "";
-        file = merchant = "";
+        merchant = "";
         amount = null;
         day = LastDay;
     }

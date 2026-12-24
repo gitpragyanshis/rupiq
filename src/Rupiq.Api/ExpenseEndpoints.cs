@@ -7,8 +7,7 @@ internal static class ExpenseEndpoints
 {
     public static void MapExpenses(this WebApplication app)
     {
-        var sample = app.Configuration.GetValue<bool>("SeedSampleData");
-        var userId = sample ? LocalProfiles.Sample : LocalProfiles.Personal;
+        var ledger = app.Services.GetRequiredService<Ledger>();
 
         app.MapGet("/api/expenses", async (RupiqDbContext db, CancellationToken ct) =>
         {
@@ -18,7 +17,7 @@ internal static class ExpenseEndpoints
                 .ToArrayAsync(ct);
 
             var items = await db.Expenses
-                .Where(e => e.UserId == userId)
+                .Where(e => e.UserId == ledger.Id)
                 .Join(db.Categories,
                     e => e.CategoryId,
                     c => c.Id,
@@ -28,7 +27,7 @@ internal static class ExpenseEndpoints
                 .Select(e => new ExpenseItem(e.Id, e.Merchant, e.Category, e.AmountMinor, e.SpentOn))
                 .ToArrayAsync(ct);
 
-            return new ExpenseDashboard(sample, DateOnly.FromDateTime(DateTime.Today), categories, items);
+            return new ExpenseDashboard(ledger.Sample, DateOnly.FromDateTime(DateTime.Today), categories, items);
         });
 
         app.MapPost("/api/expenses", async Task<IResult> (CreateExpense request, RupiqDbContext db, CancellationToken ct) =>
@@ -40,15 +39,8 @@ internal static class ExpenseEndpoints
             if (category is null) return Results.BadRequest();
 
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            await db.SetAuditActorAsync($"profile:{userId}", ct);
-            if (!sample)
-            {
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO users (id, display_name) VALUES ({userId}, 'Personal')
-                    ON CONFLICT (id) DO NOTHING
-                    """, ct);
-            }
-            var expense = request.ToExpense(userId, category.Id);
+            await ledger.PrepareWriteAsync(db, ct);
+            var expense = request.ToExpense(ledger.Id, category.Id);
             db.Expenses.Add(expense);
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);

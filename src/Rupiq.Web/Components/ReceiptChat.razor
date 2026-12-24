@@ -1,0 +1,120 @@
+@using Rupiq.Contracts.Bills
+@using Rupiq.Contracts
+@implements IDisposable
+@inject IHttpClientFactory Clients
+
+<div class="bar">
+    <h1>Receipts</h1>
+    @if (current != null)
+    {
+        <button disabled="@busy" @onclick="Reset"><Glyph Name="Add" />New receipt</button>
+    }
+</div>
+<div class="receipt-layout">
+    <article class="thread">
+        <div class="speaker"><span class="spark">✦</span> Rupiq</div>
+        @if (current is null)
+        {
+            <h2>What did you spend?</h2>
+            <p>Send a printed or handwritten bill. I’ll read it and let you check the details before saving.</p>
+            <div class="options">
+                <label>Bill language
+                    <select @bind="language" disabled="@busy">
+                        @foreach (var option in BillUpload.Languages)
+                        {
+                            <option value="@option.Key">@option.Value</option>
+                        }
+                    </select>
+                </label>
+                <label class="check"><input type="checkbox" @bind="handwritten" disabled="@busy" /> Handwritten bill</label>
+            </div>
+            <p class="privacy">With Sarvam configured, uploads may be screened and scanned automatically. Charges may apply. Prism may categorize the extracted text.</p>
+            <div class="drop" @key="picker">
+                <Glyph Name="Upload" />
+                <b>Drop a receipt here or browse</b>
+                <small>JPG, PNG or PDF · 5 pages max · 10 MB</small>
+                <InputFile aria-label="Browse or drop a receipt" disabled="@busy" accept="image/jpeg,image/png,application/pdf"
+                    OnChange="e => Upload(e, false)" />
+            </div>
+            <div class="camera">
+                <Glyph Name="Camera" /> Take a photo
+                <InputFile aria-label="Take a photo" disabled="@busy" accept="image/jpeg,image/png" capture="environment"
+                    OnChange="e => Upload(e, true)" />
+            </div>
+            <small>Keep the shop name, date and total in frame. Use even light and photograph the whole page.</small>
+        }
+        else
+        {
+            <div class="attachment"><Glyph Name="Bills" /> @current.FileName</div>
+            @if (current.Duplicate) { <p>This file is already in your receipts. I opened the existing record.</p> }
+            @if (current.Stage is "Uploaded" or "ReadyToExtract" or "Extracting")
+            {
+                <p role="status">@StageText(current) …</p>
+                <progress aria-label="Reading receipt"></progress>
+                <p>You can leave this screen and return to Receipts later.</p>
+            }
+            else if (current.Stage == "Completed")
+            {
+                <h2>Expense saved</h2>
+                <p>@current.Merchant · @current.Category · @current.BillDate?.ToString("dd MMM yyyy")</p>
+                <b>₹@Inr.ToRupees(current.TotalMinor ?? 0).ToString("N2")</b>
+                <button class="primary" @onclick="() => Saved.InvokeAsync(current.BillDate ?? Today)">View dashboard</button>
+            }
+            else
+            {
+                <p role="status">@current.Notice</p>
+            }
+            @if (current.Stage is "NeedsClarification" or "Failed")
+            {
+                <div class="actions">
+                    @if (current.Stage == "Failed")
+                    {
+                        <button disabled="@busy" class="primary" @onclick='() => Act("retry")'>Retry scan</button>
+                    }
+                    else
+                    {
+                        <button disabled="@busy" class="primary" @onclick='() => Act("extract")'>Scan with Sarvam</button>
+                    }
+                    <button disabled="@busy" @onclick='() => Act("manual")'>Fill in manually</button>
+                    <button disabled="@busy" @onclick='() => Act("discard")'>Discard</button>
+                </div>
+            }
+            @if (current.Stage == "AwaitingConfirmation")
+            {
+                <form @onsubmit="Confirm" @onsubmit:preventDefault>
+                    <label>Merchant<input required maxlength="60" @bind="merchant" /></label>
+                    <div class="pair">
+                        <label>Amount (₹)<input required type="number" inputmode="decimal" step=".01" min=".01" max="99999999" @bind="amount" /></label>
+                        <label>Date<input required type="date" max="@Today.ToString("yyyy-MM-dd")" @bind="spentOn" /></label>
+                    </div>
+                    <label>Category<select required @bind="category">
+                        <option value="">Choose a category</option>
+                        @foreach (var item in Categories) { <option>@item</option> }
+                    </select></label>
+                    <label class="check"><input type="checkbox" required @bind="verified" /> This is my paid expense and I’ve checked the total.</label>
+                    <div class="actions">
+                        <button class="primary" disabled="@(busy || !verified)">Confirm &amp; save</button>
+                        <button type="button" disabled="@busy" @onclick='() => Act("discard")'>Discard</button>
+                    </div>
+                </form>
+            }
+            @if (current.Stage is not ("Rejected" or "Discarding"))
+            {
+                <button class="link" disabled="@busy" @onclick="TogglePreview">@(preview == "" ? "Show first page" : "Hide preview")</button>
+                @if (preview != "") { <img src="@preview" alt="First page of the selected receipt" /> }
+            }
+        }
+        @if (busy) { <small role="status">Working…</small> }
+        @if (error != "") { <p role="alert">@error</p> }
+    </article>
+    <article class="history">
+        <div class="bar"><h2>Recent receipts</h2><button class="link" disabled="@busy" @onclick="Refresh">Refresh</button></div>
+        @if (history.Length == 0) { <p>Uploads will appear here.</p> }
+        @foreach (var bill in history)
+        {
+            <button class="@(bill.Id == current?.Id ? "selected" : "")" disabled="@busy" @onclick="() => Select(bill)">
+                <b>@(bill.Merchant ?? bill.FileName)</b><small>@StageText(bill)</small>
+            </button>
+        }
+    </article>
+</div>

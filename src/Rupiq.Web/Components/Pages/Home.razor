@@ -44,7 +44,7 @@
                     <div class="comparison">
                         @if (Previous > 0)
                         {
-                            <strong class="@(Total > Previous ? "higher" : "")">@(Total > Previous ? "↑" : Total < Previous ? "↓" : "") @Math.Abs((Total / Previous - 1) * 100).ToString("0.#")%</strong>
+                            <strong class="@(Total > Previous ? "higher" : "")">@(Total > Previous ? "↑" : Total < Previous ? "↓" : "") @Math.Abs(((decimal)Total / Previous - 1) * 100).ToString("0.#")%</strong>
                             <span>vs. @month.AddMonths(-1).ToString("MMMM", India) through day @Math.Min(LastDay, month.AddDays(-1).Day)</span>
                         }
                         else
@@ -55,7 +55,7 @@
                     <div class="graph">
                         @for (int i = 0; i <= 4; i++)
                         {
-                            <div class="gridline" style="top:@(25*i)%"><span>@(i == 4 ? "₹0" : $"₹{Number(Ceiling*(4-i)/4000)}k")</span></div>
+                            <div class="gridline" style="top:@(25*i)%"><span>@(i == 4 ? "₹0" : $"₹{Number(Ceiling*(4-i)/ChartStep)}k")</span></div>
                         }
                         <svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Cumulative expenses through day @LastDay, @Money(Total) compared with @Money(Previous) last month">
                             <defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#7565ec" stop-opacity=".24"/><stop offset="1" stop-color="#7565ec" stop-opacity=".02"/></linearGradient></defs>
@@ -80,7 +80,7 @@
                     <div class="ring" style="background:@Ring()"><div><small>Total spent</small><b>@Money(Total)</b></div></div>
                     @foreach (var group in Groups)
                     {
-                        <div class="group"><i style="background:@group.Color"></i>@group.Name <b>@Money(group.Amount)</b><small>@((Total == 0 ? 0 : group.Amount/Total).ToString("0.#%"))</small></div>
+                        <div class="group"><i style="background:@group.Color"></i>@group.Name <b>@Money(group.AmountMinor)</b><small>@((Total == 0 ? 0 : (decimal)group.AmountMinor/Total).ToString("0.#%"))</small></div>
                     }
                 </article>
             }
@@ -103,7 +103,7 @@
                     {
                         <div class="entry">
                             <span class="icon" style="color:@Colors[Array.IndexOf(Categories,row.Category) % Colors.Length]"><Glyph Name="@row.Category" /></span>
-                            <b>@row.Merchant</b><span>@row.Category</span><span>@row.SpentOn.Day @(MonthName[..3])</span><b>−@Money(row.Amount)</b>
+                            <b>@row.Merchant</b><span>@row.Category</span><span>@row.SpentOn.Day @(MonthName[..3])</span><b>−@Money(row.AmountMinor)</b>
                         </div>
                     }
                 </article>

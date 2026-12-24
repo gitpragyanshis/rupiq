@@ -8,7 +8,7 @@ namespace Rupiq.Web.Components.Pages;
 public partial class Home
 {
     [Inject] private IHttpClientFactory Clients { get; set; } = default!;
-    record Group(string Name, decimal Amount, string Color);
+    record Group(string Name, long AmountMinor, string Color);
     static readonly CultureInfo India = CultureInfo.GetCultureInfo("en-IN");
     static readonly string[] Sections = ["Overview", "Transactions", "Categories"];
     string[] Categories = [];
@@ -30,20 +30,21 @@ public partial class Home
     int LastDay => offset == 0 ? today.Day : DateTime.DaysInMonth(month.Year, month.Month);
     string MonthName => month.ToString("MMMM", India);
     IEnumerable<ExpenseItem> Current => expenses.Where(e => InMonth(e, month)).OrderByDescending(e => e.SpentOn);
-    decimal Total => Current.Sum(e => e.Amount);
-    decimal Previous => expenses.Where(e => InMonth(e, month.AddMonths(-1)) && e.SpentOn.Day <= LastDay).Sum(e => e.Amount);
+    long Total => Current.Sum(e => e.AmountMinor);
+    long Previous => expenses.Where(e => InMonth(e, month.AddMonths(-1)) && e.SpentOn.Day <= LastDay).Sum(e => e.AmountMinor);
     IEnumerable<Group> Groups => Categories.Select((c,i) =>
-        new Group(c, Current.Where(e => e.Category == c).Sum(e => e.Amount), Colors[i % Colors.Length])).OrderByDescending(g => g.Amount);
-    static string Money(decimal value) => "₹" + value.ToString(value % 1 == 0 ? "N0" : "N2", India);
+        new Group(c, Current.Where(e => e.Category == c).Sum(e => e.AmountMinor), Colors[i % Colors.Length])).OrderByDescending(g => g.AmountMinor);
+    static string Money(long minor) => "₹" + Inr.ToRupees(minor).ToString(minor % Inr.PaisePerRupee == 0 ? "N0" : "N2", India);
     static string Number(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
-    decimal Ceiling => Math.Ceiling(Math.Max(1, Math.Max(Total, Previous)) / 4000) * 4000;
+    const decimal ChartStep = 4_000m * Inr.PaisePerRupee;
+    decimal Ceiling => Math.Ceiling(Math.Max(1, Math.Max(Total, Previous)) / ChartStep) * ChartStep;
     string Points(DateOnly period)
     {
-        decimal sum = 0;
+        long sum = 0;
         return string.Join(" ", Enumerable.Range(1, LastDay).Select(d =>
         {
-            sum += expenses.Where(e => InMonth(e, period) && e.SpentOn.Day == d).Sum(e => e.Amount);
-            return $"{Number((d-1)*600m/Math.Max(1, LastDay-1))},{Number(200-200*sum/Ceiling)}";
+            sum += expenses.Where(e => InMonth(e, period) && e.SpentOn.Day == d).Sum(e => e.AmountMinor);
+            return $"{Number((d-1)*600m/Math.Max(1, LastDay-1))},{Number(200-200m*sum/Ceiling)}";
         }));
     }
     string Ring()
@@ -53,7 +54,7 @@ public partial class Home
         var segments = Groups.Select(g =>
         {
             var start = offset;
-            offset += 100 * g.Amount / Total;
+            offset += 100m * g.AmountMinor / Total;
             return $"{g.Color} {Number(start)}% {Number(offset)}%";
         });
         return "conic-gradient(" + string.Join(",", segments) + ")";
@@ -94,7 +95,12 @@ public partial class Home
     async Task Save()
     {
         if (saving || amount is null || day < 1 || day > LastDay) return;
-        var request = new CreateExpense(merchant, category, amount.Value, month.AddDays(day - 1));
+        if (!Inr.TryToPaise(amount.Value, out var paise))
+        {
+            saveError = "Enter a positive rupee amount with at most two decimal places.";
+            return;
+        }
+        var request = new CreateExpense(merchant, category, paise, month.AddDays(day - 1));
         if (!request.IsValid(today))
         {
             saveError = "Check the merchant, amount and date.";

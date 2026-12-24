@@ -8,6 +8,7 @@ internal static class SampleExpenses
     {
         // The sample profile and its statement are committed together, once.
         await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.SetAuditActorAsync("seeder");
         var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO users (id, display_name) VALUES ({LocalProfiles.Sample}, 'Sample')
             ON CONFLICT (id) DO NOTHING
@@ -32,7 +33,7 @@ internal static class SampleExpenses
                     SpentOn = new DateOnly(2026, month, day),
                     Merchant = merchants[index],
                     CategoryId = index + 1, // Matches the permanent category IDs in InitialSchema.
-                    Amount = month == 12 ? costs[day - 1] : costs[(day * 7 + month) % 30] + (month == 11 ? 180 : 40)
+                    AmountMinor = 100L * (month == 12 ? costs[day - 1] : costs[(day * 7 + month) % 30] + (month == 11 ? 180 : 40))
                 });
             }
         }

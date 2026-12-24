@@ -53,9 +53,13 @@ These are local profiles without authentication. Anyone with access to the runni
 
 - **AppHost** starts PostgreSQL with pgvector, Redis, Azurite, the API and the web app. Aspire supplies the connection strings named `rupiq`, `cache` and `bills`.
 - **Web** hosts Interactive Server Blazor. **Api** hosts the local Orleans silo. Both use **ServiceDefaults** for discovery, telemetry and `/health`.
-- **Core** defines bill stages. **Contracts** holds the shared API models.
+- **Core** contains the business entities in `Entities/` and enums in `Enums/`. EF Core maps those same classes through `Rupiq.Infrastructure/Data/Configurations/`. **Contracts** defines the request and response types shared by the API and web app.
 - **Grains** defines the bill grain interface. **AI** holds the extraction contract and Microsoft Agent Framework packages. **Infrastructure** contains the EF Core context. Durable grain storage is still pending.
 - Run `dotnet build` and `dotnet test` from the repository root.
+
+## Expense amounts
+
+Enter rupees in the dashboard. The API uses integer paise in `amountMinor`, and PostgreSQL stores them in `expenses.amount_minor` as `bigint`. For example, ₹125.25 is `12525`. Requests using the old `amount` field must switch to `amountMinor`. The seeder migrates existing amounts automatically on startup.
 
 ## Database setup
 
@@ -71,6 +75,14 @@ dotnet ef migrations add MigrationName --project src/Rupiq.Infrastructure --star
 ```
 
 Commit the migration and updated snapshot together. The next `aspire run` applies the changes.
+
+## Audit fields and metadata
+
+Users, categories, bills and expenses share `AuditedEntity`. PostgreSQL sets `created_at`, `created_by`, `updated_at` and `updated_by` on insert. Update triggers preserve creation fields and refresh the last writer and timestamp. These fields show the latest change only. Rows that predate the migration receive the migration timestamp and `system`.
+
+Call `await db.SetAuditActorAsync(actor, ct)` inside the write transaction before saving. Use a server-selected actor such as `profile:<uuid>` or `seeder`. Unattributed writes default to `system`. Profile IDs currently identify local ledgers, not authenticated people. When adding an audited table, configure it in the context and attach the `stamp_update` trigger in its migration.
+
+Use nullable `metadata` (jsonb) for optional attributes such as import source, extraction confidence or document page. Keep amounts, dates and identifiers in typed columns. Avoid storing raw emails or credentials in metadata.
 
 ## Local secret checks
 

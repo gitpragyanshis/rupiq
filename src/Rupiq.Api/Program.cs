@@ -2,13 +2,23 @@ using Azure.Storage.Blobs;
 using Rupiq.AI.Workflows;
 using Rupiq.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Rupiq.Infrastructure.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
-builder.Host.UseOrleans(silo => silo.UseLocalhostClustering());
+var connection = builder.Configuration.GetConnectionString("rupiq")
+    ?? throw new InvalidOperationException("Start via Aspire or set ConnectionStrings__rupiq.");
+var storage = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "orleans" };
+builder.Host.UseOrleans(silo => silo
+    .UseLocalhostClustering(serviceId: "rupiq")
+    .AddAdoNetGrainStorage("Postgres", options =>
+    {
+        options.Invariant = "Npgsql";
+        options.ConnectionString = storage.ConnectionString;
+    }));
 builder.Services.AddDbContextFactory<RupiqDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("rupiq"), pg => pg.UseVector()));
+    options.UseNpgsql(connection, pg => pg.UseVector()));
 
 builder.Services.AddSingleton(new Ledger(builder.Configuration.GetValue<bool>("SeedSampleData")));
 builder.Services.AddSingleton(_ => new BlobServiceClient(builder.Configuration.GetConnectionString("bills"),
@@ -24,7 +34,13 @@ var sarvam = builder.Services.AddHttpClient("Sarvam", http =>
     http.BaseAddress = SarvamBills.Endpoint;
     if (builder.Configuration["Sarvam:ApiKey"]?.Trim() is { Length: > 0 } key)
         http.DefaultRequestHeaders.Add("api-subscription-key", key);
-}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    // Document AI may return compressed JSON even without an Accept-Encoding header.
+    AutomaticDecompression = System.Net.DecompressionMethods.All
+});
+sarvam.AddTypedClient<SpendingChat>();
 sarvam.AddTypedClient<IBillIngestionWorkflow, SarvamBills>();
 if (builder.Configuration.GetValue<bool>("Sarvam:EnableClefPreScan"))
     sarvam.AddTypedClient<IReceiptScreening, ClefScreening>();
@@ -36,4 +52,5 @@ var app = builder.Build();
 app.MapHealthChecks("/health");
 app.MapExpenses();
 app.MapBills();
+app.MapChat();
 app.Run();

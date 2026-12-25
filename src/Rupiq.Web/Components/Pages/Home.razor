@@ -22,7 +22,7 @@
         }
     </nav>
     <main>
-        @if (section == "Receipts")
+        @if (section == "Chat")
         {
             <ReceiptChat Categories="Categories" Today="today" Saved="ReceiptSaved" />
         }
@@ -38,7 +38,7 @@
                         }
                     </select>
                 </label>
-                <button @onclick='() => section = "Receipts"'><Glyph Name="Upload" />Upload bill</button>
+                <button @onclick='() => section = "Chat"'><Glyph Name="Chat" />Ask Rupiq</button>
                 <button class="primary" @onclick='() => Open("Add expense")'><Glyph Name="Add" />Add expense</button>
             </div>
             <div class="panels">

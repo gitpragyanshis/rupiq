@@ -58,3 +58,29 @@ button:disabled { opacity: .55; cursor: default; }
     .pair { grid-template-columns: minmax(0,1fr); }
     .actions button { flex: 1 0 100%; }
 }
+
+.thread [role=log] { max-height: 44dvh; overflow-y: auto; scrollbar-gutter: stable; }
+.welcome { padding: clamp(22px,7vh,74px) 0 12px; }
+.welcome h2 { font-size: clamp(25px,3vw,36px); letter-spacing: -.04em; }
+.bubble { width: fit-content; max-width: 92%; padding: 14px 0; white-space: pre-wrap; line-height: 1.55; }
+.mine { margin: 12px 0 0 auto; padding: 11px 16px; background: #efedff; color: #41358b; border-radius: 17px 17px 4px 17px; }
+.suggestions, .tools, .file-card, .pick { display: flex; align-items: center; gap: 8px; }
+.suggestions { flex-wrap: wrap; gap: 0 8px; }
+.suggestions button { font-size: 13px; border-radius: 24px; min-height: 36px; }
+.composer { margin: 16px 0 10px; border: 1px solid #cbc8df; box-shadow: 0 4px 18px #29205e0a; border-radius: 18px; padding: 12px; }
+.composer:focus-within, .dragging .composer { border-color: var(--accent); box-shadow: 0 0 0 3px #edeaff; }
+.dragging .composer { background: #f6f4ff; }
+.composer textarea { display: block; width: 100%; background: transparent; border: 0; outline: none; padding: 6px; resize: vertical; font: inherit; font-size: 16px; line-height: 1.5; }
+.tools { margin-top: 8px; }
+.pick { position: relative; width: 44px; height: 44px; justify-content: center; background: #f5f4fa; border-radius: 50%; overflow: hidden; }
+.pick:hover, .pick:focus-within { background: #e9e5ff; color: var(--accent); }
+.pick:has(input:disabled) { opacity: .45; }
+.thread .send { margin: 0 0 0 auto; border-radius: 24px; padding-inline: 20px; }
+.send span { font-size: 21px; }
+.file-card { background: #f6f5fb; padding: 8px; border-radius: 12px; }
+.file-card img { width: 54px; height: 54px; object-fit: contain; }
+.file-card button { margin: 0 0 0 auto; }
+.thread > small { display: block; margin-top: 6px; line-height: 1.5; color: var(--muted); }
+.chat-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.history > button { grid-template-columns: minmax(0,1fr); }
+.history .bar { margin-top: 24px; }

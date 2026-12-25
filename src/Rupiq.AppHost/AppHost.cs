@@ -19,6 +19,7 @@ var blobs = builder.AddAzureStorage("storage")
     .RunAsEmulator(storage => storage.WithDataVolume())
     .AddBlobs("bills");
 
+// Migrations install both the ledger schema and Orleans PostgreSQL storage before silo startup.
 var seeder = builder.AddDotnetProject("seeder", "../Rupiq.Seeder/Rupiq.Seeder.csproj")
     .WithEnvironment("SeedSampleData", sample)
     .WithReference(database).WaitFor(database);

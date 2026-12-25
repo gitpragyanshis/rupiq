@@ -45,9 +45,9 @@ public sealed class BillProcessingGrain(IDbContextFactory<RupiqDbContext> factor
                 bill.Notice = ex switch
                 {
                     HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden }
-                        => "Check Sarvam:ApiKey in the API settings and restart.",
+                        => "Rupiq AI couldn’t connect to the scanning service. Try again later or enter the details manually.",
                     HttpRequestException { StatusCode: System.Net.HttpStatusCode.PaymentRequired }
-                        => "Sarvam credits are exhausted.",
+                        => "Rupiq AI has run out of scan credits. You can still enter the details manually.",
                     _ => "I couldn't finish reading this bill. Retry or enter the details yourself."
                 };
             }
@@ -65,7 +65,7 @@ public sealed class BillProcessingGrain(IDbContextFactory<RupiqDbContext> factor
         if (!ai.IsConfigured)
         {
             bill.Stage = BillStage.Failed;
-            bill.Notice = "Set Sarvam:ApiKey in src/Rupiq.Api/appsettings.json and restart, or fill in the details manually.";
+            bill.Notice = "Rupiq AI scanning isn’t configured. You can enter the details manually.";
             return;
         }
 

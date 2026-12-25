@@ -4,6 +4,7 @@ using Rupiq.Web.Components;
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.Services.AddFluentUIComponents();
+builder.Services.AddScoped<ChatSession>();
 builder.Services.AddHttpClient("api", client => client.BaseAddress = new Uri("https+http://api"));
 
 // Add services to the container.

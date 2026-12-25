@@ -3,6 +3,7 @@
     <ProjectReference Include="../Rupiq.AI/Rupiq.AI.csproj" />
     <ProjectReference Include="../Rupiq.Infrastructure/Rupiq.Infrastructure.csproj" />
     <PackageReference Include="Microsoft.Orleans.Sdk" />
+    <PackageReference Include="Microsoft.Orleans.Runtime" />
     <ProjectReference Include="../Rupiq.Core/Rupiq.Core.csproj" />
   </ItemGroup>
 </Project>

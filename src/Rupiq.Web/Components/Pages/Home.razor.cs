@@ -10,7 +10,7 @@ public partial class Home
     [Inject] private IHttpClientFactory Clients { get; set; } = default!;
     record Group(string Name, long AmountMinor, string Color);
     static readonly CultureInfo India = CultureInfo.GetCultureInfo("en-IN");
-    static readonly string[] Sections = ["Overview", "Transactions", "Categories", "Receipts"];
+    static readonly string[] Sections = ["Overview", "Transactions", "Categories", "Chat"];
     string[] Categories = [];
     List<ExpenseItem> expenses = [];
     bool loading = true, saving, sample;

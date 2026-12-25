@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.JSInterop;
+using System.Text.Json;
 using Rupiq.Contracts;
 using Rupiq.Contracts.Bills;
 
@@ -19,24 +21,177 @@ public partial class ReceiptChat
     private string error = "", preview = "", language = "indic", merchant = "", category = "";
     private DateOnly? spentOn;
     private decimal? amount;
+    private static readonly string[] Prompts = ["How much did I spend?", "Where did my money go?", "Biggest purchase"];
+    private ElementReference root;
     private int picker;
+    private IBrowserFile? staged;
+    private bool camera;
+    private string draft = "", pending = "", partialReply = "", thumbnail = "";
+
+    private Task NewChat() => SwitchChat(new ChatSession.Thread());
+
+    private async Task SwitchChat(ChatSession.Thread thread)
+    {
+        Reset();
+        RemoveFile();
+        draft = "";
+        Session.Active = thread;
+        if (thread.ReceiptId is not Guid id) return;
+        await Run(async () =>
+        {
+            var bill = await api.GetFromJsonAsync<Receipt>($"api/bills/{id}", lifetime.Token);
+            if (bill is null) return;
+            Select(bill);
+            await ResumeQuestion();
+        });
+    }
+
+    private void Detach()
+    {
+        Reset();
+        Session.Active.ReceiptId = null;
+        Session.Active.WaitingQuestion = "";
+    }
+
+    private void RemoveFile()
+    {
+        staged = null;
+        thumbnail = "";
+        handwritten = false;
+        language = "indic";
+        picker++;
+    }
+
+    private Task Stage(InputFileChangeEventArgs e, bool fromCamera) => Run(async () =>
+    {
+        if (e.FileCount != 1 || e.File.Size is <= 0 or > BillUpload.MaxBytes ||
+            e.File.ContentType is not ("image/jpeg" or "image/png" or "application/pdf"))
+        {
+            error = "Choose one JPG, PNG or PDF up to 10 MB.";
+            RemoveFile();
+            return;
+        }
+        staged = e.File;
+        camera = fromCamera;
+        if (staged.ContentType == "application/pdf") return;
+        try
+        {
+            var image = await staged.RequestImageFileAsync("image/jpeg", 240, 240);
+            using var buffer = new MemoryStream();
+            await image.OpenReadStream(BillUpload.MaxBytes, lifetime.Token).CopyToAsync(buffer, lifetime.Token);
+            if (image.ContentType == "image/jpeg" && buffer.Length is > 0 and < 500000)
+                thumbnail = "data:image/jpeg;base64," + Convert.ToBase64String(buffer.ToArray());
+        }
+        catch (JSException) { /* Keep the filename when the browser cannot generate a preview. */ }
+    });
+
+    private Task Ask(string question)
+    {
+        draft = question;
+        return Send();
+    }
+
+    private Task Send() => Run(async () =>
+    {
+        var question = draft.Trim();
+        if (question.Length == 0 && staged is null)
+        {
+            error = "Type a question or attach a receipt.";
+            return;
+        }
+        if (staged is not null)
+        {
+            var file = staged;
+            await Upload(file);
+            if (current is null) return;
+            RemoveFile();
+            Session.Record($"Attached {file.Name}", StageText(current));
+        }
+        if (question.Length == 0) return;
+        if (current is not null && current.Stage is not ("Completed" or "AwaitingConfirmation"))
+        {
+            if (current.Stage == "Rejected")
+            {
+                error = "This upload was rejected. Close the receipt to ask without it.";
+                return;
+            }
+            Session.Active.WaitingQuestion = question;
+            draft = "";
+            return;
+        }
+        await Answer(question);
+    });
+
+    private async Task Answer(string question)
+    {
+        draft = "";
+        pending = question;
+        try
+        {
+            await StreamReply();
+            if (string.IsNullOrWhiteSpace(partialReply)) throw new IOException();
+            lifetime.Token.ThrowIfCancellationRequested();
+            Session.Record(question, partialReply);
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or JsonException or OperationCanceledException)
+        {
+            draft = question;
+            error = "Chat was interrupted. Your question is ready to retry.";
+        }
+        finally { pending = partialReply = ""; }
+    }
+
+    private async Task ResumeQuestion()
+    {
+        if (current is null || Session.Active.WaitingQuestion is not { Length: > 0 } question) return;
+        if (current.Stage == "Rejected")
+        {
+            draft = question;
+            Session.Active.WaitingQuestion = "";
+            return;
+        }
+        if (current.Stage is not ("AwaitingConfirmation" or "Completed")) return;
+        Session.Active.WaitingQuestion = "";
+        await Answer(question);
+    }
+
+    private async Task StreamReply()
+    {
+        var turns = Session.Active.Turns.TakeLast(6)
+            .Where(t => t.Question.Length <= 2000 && t.Answer.Length <= 4000).ToArray();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/chat")
+        {
+            Content = JsonContent.Create(new ChatRequest(pending, turns, current?.Id))
+        };
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(90));
+        using var response = await api.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        response.EnsureSuccessStatusCode();
+        await foreach (var chunk in response.Content.ReadFromJsonAsAsyncEnumerable<string>(cancellationToken: timeout.Token))
+        {
+            partialReply += chunk;
+            StateHasChanged();
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
         api = Clients.CreateClient("api");
         api.DefaultRequestHeaders.Add("X-Rupiq-Client", "Blazor");
         await Refresh();
+        await SwitchChat(Session.Active);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
+        await JS.InvokeVoidAsync("rupiqChat.bind", root);
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
         try
         {
             while (await timer.WaitForNextTickAsync(lifetime.Token))
             {
-                if (busy || !history.Any(Processing)) continue;
+                if (busy || (!history.Any(Processing) && (current is null || !Processing(current)))) continue;
                 await Refresh();
                 StateHasChanged();
             }
@@ -67,6 +222,7 @@ public partial class ReceiptChat
     {
         Reset();
         current = receipt;
+        Session.Active.ReceiptId = receipt.Id;
         merchant = receipt.Merchant ?? "";
         amount = receipt.TotalMinor is long value ? Inr.ToRupees(value) : null;
         spentOn = receipt.BillDate;
@@ -92,31 +248,29 @@ public partial class ReceiptChat
     private async Task LoadHistory()
     {
         history = await api.GetFromJsonAsync<Receipt[]>("api/bills", lifetime.Token) ?? [];
-        if (current is { } old && history.FirstOrDefault(r => r.Id == old.Id) is { } latest &&
-            old.Stage != latest.Stage)
-            Select(latest with { Duplicate = old.Duplicate });
+        if (current is { } old)
+        {
+            var latest = history.FirstOrDefault(r => r.Id == old.Id)
+                ?? await api.GetFromJsonAsync<Receipt>($"api/bills/{old.Id}", lifetime.Token);
+            if (latest is not null && old.Stage != latest.Stage)
+                Select(latest with { Duplicate = old.Duplicate });
+        }
+        await ResumeQuestion();
     }
 
-    private Task Upload(InputFileChangeEventArgs e, bool camera) => Run(async () =>
+    private async Task Upload(IBrowserFile file)
     {
-        if (e.FileCount != 1 || e.File.Size is <= 0 or > BillUpload.MaxBytes)
-        {
-            error = "Choose one file up to 10 MB.";
-            picker++;
-            return;
-        }
         var ct = lifetime.Token;
         using var form = new MultipartFormDataContent();
-        form.Add(new StreamContent(e.File.OpenReadStream(BillUpload.MaxBytes, ct)), "file", e.File.Name);
+        form.Add(new StreamContent(file.OpenReadStream(BillUpload.MaxBytes, ct)), "file", file.Name);
         using var reply = await api.PostAsync($"api/bills?language={language}&handwritten={handwritten}&camera={camera}", form, ct);
-        picker++;
         if (reply.StatusCode == System.Net.HttpStatusCode.BadRequest)
         {
             error = "Please upload a readable JPG, PNG or unlocked PDF of up to five pages.";
             return;
         }
         await Handle(reply);
-    });
+    }
 
     private Task Act(string action) => Run(async () =>
     {
@@ -128,7 +282,7 @@ public partial class ReceiptChat
     {
         response.EnsureSuccessStatusCode();
         var item = await response.Content.ReadFromJsonAsync<Receipt>(lifetime.Token);
-        if (item is null || item.Stage == "Discarding") Reset();
+        if (item is null || item.Stage == "Discarding") Detach();
         else Select(item);
         await LoadHistory();
     }

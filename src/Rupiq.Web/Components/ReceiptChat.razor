@@ -3,47 +3,42 @@
 @implements IDisposable
 @inject IHttpClientFactory Clients
 
+@inject ChatSession Session
+@inject IJSRuntime JS
+
 <div class="bar">
-    <h1>Receipts</h1>
-    @if (current != null)
-    {
-        <button disabled="@busy" @onclick="Reset"><Glyph Name="Add" />New receipt</button>
-    }
+    <h1>Chat</h1>
+    <button disabled="@busy" @onclick="NewChat"><Glyph Name="Add" />New chat</button>
 </div>
 <div class="receipt-layout">
-    <article class="thread">
+    <article class="thread" @ref="root">
         <div class="speaker"><span class="spark">✦</span> Rupiq</div>
-        @if (current is null)
-        {
-            <h2>What did you spend?</h2>
-            <p>Send a printed or handwritten bill. I’ll read it and let you check the details before saving.</p>
-            <div class="options">
-                <label>Bill language
-                    <select @bind="language" disabled="@busy">
-                        @foreach (var option in BillUpload.Languages)
-                        {
-                            <option value="@option.Key">@option.Value</option>
-                        }
-                    </select>
-                </label>
-                <label class="check"><input type="checkbox" @bind="handwritten" disabled="@busy" /> Handwritten bill</label>
-            </div>
-            <p class="privacy">With Sarvam configured, uploads may be screened and scanned automatically. Charges may apply. Prism may categorize the extracted text.</p>
-            <div class="drop" @key="picker">
-                <Glyph Name="Upload" />
-                <b>Drop a receipt here or browse</b>
-                <small>JPG, PNG or PDF · 5 pages max · 10 MB</small>
-                <InputFile aria-label="Browse or drop a receipt" disabled="@busy" accept="image/jpeg,image/png,application/pdf"
-                    OnChange="e => Upload(e, false)" />
-            </div>
-            <div class="camera">
-                <Glyph Name="Camera" /> Take a photo
-                <InputFile aria-label="Take a photo" disabled="@busy" accept="image/jpeg,image/png" capture="environment"
-                    OnChange="e => Upload(e, true)" />
-            </div>
-            <small>Keep the shop name, date and total in frame. Use even light and photograph the whole page.</small>
-        }
-        else
+        <div role="log" aria-label="Conversation" aria-live="polite">
+            @if (Session.Active.Turns.Count == 0 && pending.Length == 0 && current is null)
+            {
+                <div class="welcome">
+                    <h2>What’s on your mind?</h2>
+                    <p>Ask about your spending, plan a saving goal or share a receipt to review.</p>
+                </div>
+            }
+            @foreach (var turn in Session.Active.Turns)
+            {
+                <div class="bubble mine" aria-label="You">@turn.Question</div>
+                <div class="bubble" aria-label="Rupiq">@turn.Answer</div>
+            }
+            @if (Session.Active.WaitingQuestion.Length > 0)
+            {
+                <div class="bubble mine">@Session.Active.WaitingQuestion</div>
+                <div class="bubble">Waiting for receipt details. Resolve any scan prompts below.</div>
+                <button disabled="@busy" @onclick='() => { draft = Session.Active.WaitingQuestion; Session.Active.WaitingQuestion = ""; }'>Edit question</button>
+            }
+            @if (pending.Length > 0)
+            {
+                <div class="bubble mine">@pending</div>
+                <div class="bubble">@(partialReply == "" ? "Thinking…" : partialReply)</div>
+            }
+        </div>
+        @if (current != null)
         {
             <div class="attachment"><Glyph Name="Bills" /> @current.FileName</div>
             @if (current.Duplicate) { <p>This file is already in your receipts. I opened the existing record.</p> }
@@ -51,7 +46,7 @@
             {
                 <p role="status">@StageText(current) …</p>
                 <progress aria-label="Reading receipt"></progress>
-                <p>You can leave this screen and return to Receipts later.</p>
+                <p>Your receipt will appear under Recent receipts.</p>
             }
             else if (current.Stage == "Completed")
             {
@@ -73,7 +68,7 @@
                     }
                     else
                     {
-                        <button disabled="@busy" class="primary" @onclick='() => Act("extract")'>Scan with Sarvam</button>
+                        <button disabled="@busy" class="primary" @onclick='() => Act("extract")'>Scan with Rupiq AI</button>
                     }
                     <button disabled="@busy" @onclick='() => Act("manual")'>Fill in manually</button>
                     <button disabled="@busy" @onclick='() => Act("discard")'>Discard</button>
@@ -106,13 +101,75 @@
         }
         @if (busy) { <small role="status">Working…</small> }
         @if (error != "") { <p role="alert">@error</p> }
+        @if (current != null)
+        {
+            <button class="link" disabled="@busy" @onclick="Detach">Close receipt</button>
+        }
+        @if (current is null && staged == null)
+        {
+            <div class="suggestions">
+                @foreach (var prompt in Prompts)
+                {
+                    <button disabled="@busy" @onclick="() => Ask(prompt)">@prompt</button>
+                }
+            </div>
+        }
+        <div class="composer">
+            @if (staged is not null)
+            {
+                <div class="file-card">
+                    @if (thumbnail.Length > 0) { <img src="@thumbnail" alt="Receipt preview" /> }
+                    else { <Glyph Name="Bills" /> }
+                    <b>@staged.Name</b>
+                    <button disabled="@busy" @onclick="RemoveFile" aria-label="Remove attachment"><Glyph Name="Close" /></button>
+                </div>
+            <div class="options">
+                <label>Bill language
+                    <select @bind="language" disabled="@busy">
+                        @foreach (var option in BillUpload.Languages)
+                        {
+                            <option value="@option.Key">@option.Value</option>
+                        }
+                    </select>
+                </label>
+                <label class="check"><input type="checkbox" @bind="handwritten" disabled="@busy" /> Handwritten bill</label>
+            </div>
+            <p class="privacy">Rupiq AI may send uploads to an external service for automatic scanning and categorization. Charges may apply.</p>
+            }
+            <textarea aria-label="Message Rupiq" rows="2" placeholder="Ask Rupiq about your spending…" maxlength="2000"
+                disabled="@(busy || Session.Active.WaitingQuestion.Length > 0)" @bind="draft" @bind:event="oninput"></textarea>
+            <div class="tools" @key="picker">
+                <span class="pick" title="Attach receipt">
+                    <Glyph Name="Add" />
+                    <InputFile aria-label="Attach receipt" disabled="@(busy || staged != null || current != null)" accept="image/jpeg,image/png,application/pdf"
+                        OnChange="e => Stage(e, false)" />
+                </span>
+                <span class="pick" title="Take a photo">
+                    <Glyph Name="Camera" />
+                    <InputFile aria-label="Take a photo" disabled="@(busy || staged != null || current != null)" accept="image/jpeg,image/png" capture="environment"
+                        OnChange="e => Stage(e, true)" />
+                </span>
+                <button class="send primary" disabled="@(busy || Session.Active.WaitingQuestion.Length > 0)" @onclick="Send" aria-label="Send message">Send <span aria-hidden="true">↑</span></button>
+            </div>
+        </div>
+        <small>Drop or paste one receipt · JPG, PNG or PDF · 5 pages · 10 MB max</small>
+        <small>Rupiq AI may share your question, recent messages and spending categories with an external AI service. Check answers before acting.</small>
     </article>
     <article class="history">
+        <h2>Recent chats</h2>
+        @if (Session.Threads.Count == 0) { <p>Chats stay here until you reload or end this session.</p> }
+        @foreach (var thread in Session.Threads)
+        {
+            <button class="@(Session.Active == thread ? "selected" : "")" disabled="@busy" @onclick="() => SwitchChat(thread)">
+                <span class="chat-title">@thread.Title</span>
+            </button>
+        }
+
         <div class="bar"><h2>Recent receipts</h2><button class="link" disabled="@busy" @onclick="Refresh">Refresh</button></div>
         @if (history.Length == 0) { <p>Uploads will appear here.</p> }
         @foreach (var bill in history)
         {
-            <button class="@(bill.Id == current?.Id ? "selected" : "")" disabled="@busy" @onclick="() => Select(bill)">
+            <button class="@(bill.Id == current?.Id ? "selected" : "")" disabled="@busy" @onclick="async () => { await NewChat(); Select(bill); }">
                 <b>@(bill.Merchant ?? bill.FileName)</b><small>@StageText(bill)</small>
             </button>
         }

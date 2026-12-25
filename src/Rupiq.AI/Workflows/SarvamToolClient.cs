@@ -1,0 +1,71 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.AI;
+
+namespace Rupiq.AI.Workflows;
+
+// Sarvam's V2 endpoint selects one function. The model never writes the financial result.
+internal sealed class SarvamToolClient(HttpClient http) : IChatClient
+{
+    public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        var functions = options!.Tools!.OfType<AIFunction>().ToArray();
+        var payload = new
+        {
+            model = "sarvam-105b",
+            messages = messages.Select(m => new { role = m.Role.Value, content = m.Text }),
+            tools = functions.Select(f => new
+            {
+                type = "function",
+                function = new { name = f.Name, description = f.Description, parameters = f.JsonSchema }
+            }),
+            tool_choice = "required",
+            max_tokens = 2048
+        };
+        using var response = await http.PostAsJsonAsync("v2/chat/completions", payload, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var root = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+        if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() != 1)
+            throw new InvalidDataException();
+        var message = choices[0].GetProperty("message");
+        if (!message.TryGetProperty("tool_calls", out var calls) || calls.ValueKind != JsonValueKind.Array || calls.GetArrayLength() != 1)
+            throw new InvalidDataException();
+        var call = calls[0];
+        var function = call.GetProperty("function");
+        var name = function.GetProperty("name").GetString();
+        var tool = functions.SingleOrDefault(f => f.Name == name) ?? throw new InvalidDataException();
+        var arguments = function.GetProperty("arguments");
+        if (arguments.ValueKind != JsonValueKind.String) throw new InvalidDataException();
+        var args = JsonSerializer.Deserialize<Dictionary<string, object?>>(arguments.GetString()!)
+            ?? throw new InvalidDataException();
+        var properties = tool.JsonSchema.GetProperty("properties");
+        // All exposed parameters are required scalars. Reject extra fields (including user IDs).
+        if (properties.EnumerateObject().Count() != args.Count) throw new InvalidDataException();
+        foreach (var (key, value) in args)
+        {
+            if (!properties.TryGetProperty(key, out _) || value is not JsonElement element) throw new InvalidDataException();
+            if (key == "limit" ? element.ValueKind != JsonValueKind.Number || !element.TryGetInt32(out _)
+                               : element.ValueKind != JsonValueKind.String)
+                throw new InvalidDataException();
+        }
+
+        var content = new FunctionCallContent(call.GetProperty("id").GetString()!, tool.Name, args);
+        return new ChatResponse(new ChatMessage(ChatRole.Assistant, [content])) { FinishReason = ChatFinishReason.ToolCalls };
+    }
+
+    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+    public void Dispose() { } // The typed HTTP client is owned by DI.
+    public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
+        ChatOptions? options = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+}
+
+// Stop after local invocation instead of paying for another completion to restate amounts.
+internal sealed class SingleToolClient(IChatClient inner) : FunctionInvokingChatClient(inner)
+{
+    protected override async ValueTask<object?> InvokeFunctionAsync(FunctionInvocationContext context, CancellationToken ct)
+    {
+        context.Terminate = true;
+        return await base.InvokeFunctionAsync(context, ct);
+    }
+}

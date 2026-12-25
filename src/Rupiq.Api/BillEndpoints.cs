@@ -53,7 +53,13 @@ internal static class BillEndpoints
 
     private static Receipt View(Bill b, bool duplicate = false) =>
         new(b.Id, b.FileName ?? "Receipt", b.Stage.ToString(), b.DocumentType, b.Handwritten,
-            b.Merchant, b.BillDate, b.TotalMinor, b.Category, b.Notice, duplicate);
+            b.Merchant, b.BillDate, b.TotalMinor, b.Category, DisplayNotice(b), duplicate);
+
+    // Older failed scans stored provider-specific setup instructions.
+    private static string? DisplayNotice(Bill bill) =>
+        bill.Stage == BillStage.Failed && bill.Notice?.Contains("Sarvam", StringComparison.OrdinalIgnoreCase) == true
+            ? "Rupiq AI couldn’t scan this receipt. Retry or enter the details manually."
+            : bill.Notice;
 
     private static async Task<IResult> UploadAsync(HttpRequest request, Ledger ledger,
         RupiqDbContext db, ReceiptStore store, string language, bool handwritten, bool camera,

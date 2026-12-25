@@ -17,9 +17,14 @@ internal static class SpendingShortcuts
     {
         var text = Normalize(request.Question);
         if (text is "hello" or "hi" or "hey")
+        {
             return "Hi! Ask me about your spending or send a receipt to review.";
+        }
+
         if (tools.HasReceipt && text is "show receipt" or "show this receipt" or "what is on this receipt")
+        {
             return tools.ReceiptDetails();
+        }
 
         var today = tools.Today;
         var month = new DateOnly(today.Year, today.Month, 1);
@@ -27,13 +32,20 @@ internal static class SpendingShortcuts
         if (period.Success)
         {
             var name = period.Groups[1].Value;
-            if (name == "last month") month = month.AddMonths(-1);
+            if (name == "last month")
+            {
+                month = month.AddMonths(-1);
+            }
             else if (name != "this month")
             {
                 var number = Array.FindIndex(Months, m => m.Equals(name, StringComparison.OrdinalIgnoreCase)) + 1;
                 var year = period.Groups[2].Success ? int.Parse(period.Groups[2].Value, CultureInfo.InvariantCulture)
                     : today.Year - (number > today.Month ? 1 : 0);
-                if (year is < 1 or > 9998) return SpendingTools.Clarify;
+                if (year is < 1 or > 9998)
+                {
+                    return SpendingTools.Clarify;
+                }
+
                 month = new DateOnly(year, number, 1);
             }
             text = text[..period.Index];
@@ -49,14 +61,30 @@ internal static class SpendingShortcuts
             {
                 var prior = Normalize(turn.Question);
                 var suffix = Period.Match(prior);
-                if (suffix.Success) prior = prior[..suffix.Index];
-                if (suffix.Success && IsFollowUp(prior)) continue;
+                if (suffix.Success)
+                {
+                    prior = prior[..suffix.Index];
+                }
+
+                if (suffix.Success && IsFollowUp(prior))
+                {
+                    continue;
+                }
+
                 query = Parse(prior);
                 break;
             }
         }
-        else query = Parse(text);
-        if (query is null) return null;
+        else
+        {
+            query = Parse(text);
+        }
+
+        if (query is null)
+        {
+            return null;
+        }
+
         return await tools.Report(query.View, month.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             month.AddMonths(1).AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             query.Category, query.Merchant, query.Limit, ct);
@@ -72,11 +100,16 @@ internal static class SpendingShortcuts
         {
             var category = text[categoryPrefix.Length..];
             if (category is "groceries" or "dining" or "bills" or "shopping" or "travel")
+            {
                 return new("total", CultureInfo.InvariantCulture.TextInfo.ToTitleCase(category));
+            }
         }
         if (text.StartsWith(merchantPrefix, StringComparison.Ordinal)
             && Regex.IsMatch(text[merchantPrefix.Length..], @"^[\p{L}0-9&.'-]{1,60}$"))
+        {
             return new("total", Merchant: text[merchantPrefix.Length..]);
+        }
+
         return text switch
         {
             "how much did i spend" or "total spending" => new("total"),

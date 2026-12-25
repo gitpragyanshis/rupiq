@@ -21,7 +21,9 @@ public class InrTests
     public void RejectsInvalidAmountsWithoutRounding()
     {
         foreach (var value in new[] { -1m, 0m, 0.001m, 125.251m, 99999999.01m, decimal.MaxValue })
+        {
             Assert.False(Inr.TryToPaise(value, out _));
+        }
     }
 
     [Fact]

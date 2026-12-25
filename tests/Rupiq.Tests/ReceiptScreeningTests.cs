@@ -31,8 +31,21 @@ public class ReceiptScreeningTests
             Assert.Equal("clef", body.RootElement.GetProperty("model").GetString());
             Assert.StartsWith("data:image/jpeg;base64,", body.RootElement.GetProperty("images")[0].GetString());
             var probabilities = new Dictionary<string, double> { [choice] = confidence };
-            var json = JsonSerializer.Serialize(new { answers = new { document = new { choice, probabilities } } });
-            return new() { Content = new StringContent(json) };
+            var json = JsonSerializer.Serialize(new
+            {
+                answers = new
+                {
+                    document = new
+                    {
+                        choice,
+                        probabilities
+                    }
+                }
+            });
+            return new()
+            {
+                Content = new StringContent(json)
+            };
         }
     }
 

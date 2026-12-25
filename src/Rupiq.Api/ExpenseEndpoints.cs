@@ -33,10 +33,15 @@ internal static class ExpenseEndpoints
         app.MapPost("/api/expenses", async Task<IResult> (CreateExpense request, RupiqDbContext db, CancellationToken ct) =>
         {
             if (!request.IsValid(DateOnly.FromDateTime(DateTime.Today)))
+            {
                 return Results.BadRequest();
+            }
 
             var category = await db.Categories.SingleOrDefaultAsync(c => c.Name == request.Category, ct);
-            if (category is null) return Results.BadRequest();
+            if (category is null)
+            {
+                return Results.BadRequest();
+            }
 
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             await ledger.PrepareWriteAsync(db, ct);

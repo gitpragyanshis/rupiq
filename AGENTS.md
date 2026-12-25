@@ -1,3 +1,7 @@
+# Code style
+
+Always use braces for control flow, including single statements, in C# and Razor. Put opening and closing braces on their own lines. Run `make format` for C# and check Razor markup separately.
+
 # AI provider policy
 
 Use only Sarvam's own models through official Sarvam APIs for every AI feature in Rupiq, including decisions, document extraction, chat, speech and embeddings. Third-party models are excluded even when offered through Sarvam Token Factory. Never route inference through Cloudflare, another provider or a third-party fallback. If a capability is unavailable, use deterministic local logic, manual input or an explicit unavailable state. Keep tests offline with simulated responses.

@@ -8,11 +8,17 @@ public class SarvamBillsTests
     private sealed class Handler(Func<HttpRequestMessage, Task<string>> respond) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-            => new() { Content = new StringContent(await respond(request)) };
+            => new()
+            {
+                Content = new StringContent(await respond(request))
+            };
     }
 
     private static HttpClient Client(Func<HttpRequestMessage, Task<string>> respond)
-        => new(new Handler(respond)) { BaseAddress = SarvamBills.Endpoint };
+        => new(new Handler(respond))
+        {
+            BaseAddress = SarvamBills.Endpoint
+        };
 
     [Theory]
     [InlineData("https://other.invalid/")]
@@ -41,9 +47,22 @@ public class SarvamBillsTests
             Assert.False(body.RootElement.TryGetProperty("images", out _));
             Assert.Contains("rice", body.RootElement.GetProperty("state").GetString());
             var probabilities = new Dictionary<string, double> { [choice] = confidence };
-            return JsonSerializer.Serialize(new { answers = new { spend = new { choice, probabilities } } });
+            return JsonSerializer.Serialize(new
+            {
+                answers = new
+                {
+                    spend = new
+                    {
+                        choice,
+                        probabilities
+                    }
+                }
+            });
         });
-        Assert.Equal(expected, await new SarvamBills(http, minimum is null ? new() : new() { PrismCategory = minimum.Value }).CategorizeAsync("Shop", "rice", default));
+        Assert.Equal(expected, await new SarvamBills(http, minimum is null ? new() : new()
+        {
+            PrismCategory = minimum.Value
+        }).CategorizeAsync("Shop", "rice", default));
     }
 
     [Fact]

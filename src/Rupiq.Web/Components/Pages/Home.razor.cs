@@ -32,7 +32,7 @@ public partial class Home
     IEnumerable<ExpenseItem> Current => expenses.Where(e => InMonth(e, month)).OrderByDescending(e => e.SpentOn);
     long Total => Current.Sum(e => e.AmountMinor);
     long Previous => expenses.Where(e => InMonth(e, month.AddMonths(-1)) && e.SpentOn.Day <= LastDay).Sum(e => e.AmountMinor);
-    IEnumerable<Group> Groups => Categories.Select((c,i) =>
+    IEnumerable<Group> Groups => Categories.Select((c, i) =>
         new Group(c, Current.Where(e => e.Category == c).Sum(e => e.AmountMinor), Colors[i % Colors.Length])).OrderByDescending(g => g.AmountMinor);
     static string Money(long minor) => "₹" + Inr.ToRupees(minor).ToString(minor % Inr.PaisePerRupee == 0 ? "N0" : "N2", India);
     static string Number(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
@@ -44,12 +44,16 @@ public partial class Home
         return string.Join(" ", Enumerable.Range(1, LastDay).Select(d =>
         {
             sum += expenses.Where(e => InMonth(e, period) && e.SpentOn.Day == d).Sum(e => e.AmountMinor);
-            return $"{Number((d-1)*600m/Math.Max(1, LastDay-1))},{Number(200-200m*sum/Ceiling)}";
+            return $"{Number((d - 1) * 600m / Math.Max(1, LastDay - 1))},{Number(200 - 200m * sum / Ceiling)}";
         }));
     }
     string Ring()
     {
-        if (Total == 0) return "#e6e5eb";
+        if (Total == 0)
+        {
+            return "#e6e5eb";
+        }
+
         decimal offset = 0;
         var segments = Groups.Select(g =>
         {
@@ -84,11 +88,58 @@ public partial class Home
         finally { loading = false; }
     }
 
+    [Inject] private ChatSession Session { get; set; } = default!;
+    int reviewKey;
+    readonly Queue<Guid> reviews = new();
+
+    void BeginReview(Guid[] receipts)
+    {
+        reviews.Clear();
+        foreach (var id in receipts)
+        {
+            reviews.Enqueue(id);
+        }
+
+        Session.Active = new()
+        {
+            ReceiptId = reviews.Peek()
+        };
+        reviewKey++;
+        section = "Chat";
+        dialog = "";
+    }
+
     async Task ReceiptSaved(DateOnly spentOn)
     {
+        if (reviews.TryPeek(out var id) && Session.Active.ReceiptId == id)
+        {
+            reviews.Dequeue();
+            if (reviews.Count > 0)
+            {
+                Session.Active = new()
+                {
+                    ReceiptId = reviews.Peek()
+                };
+                reviewKey++;
+                await LoadAsync();
+                return;
+            }
+        }
+        reviews.Clear();
         section = "Overview";
         await LoadAsync();
-        if (error == "") offset = Offset(spentOn);
+        if (error == "")
+        {
+            offset = Offset(spentOn);
+        }
+    }
+
+    void OnDialogKeyDown(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (!saving && e.Key == "Escape")
+        {
+            dialog = "";
+        }
     }
 
     void Open(string name)
@@ -101,7 +152,11 @@ public partial class Home
     }
     async Task Save()
     {
-        if (saving || amount is null || day < 1 || day > LastDay) return;
+        if (saving || amount is null || day < 1 || day > LastDay)
+        {
+            return;
+        }
+
         if (!Inr.TryToPaise(amount.Value, out var paise))
         {
             saveError = "Enter a positive rupee amount with at most two decimal places.";

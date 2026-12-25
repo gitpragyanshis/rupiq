@@ -1,0 +1,39 @@
+@using Rupiq.Contracts.Bills
+
+
+<div class="overlay" @onkeydown="OnKeyDown">
+    <section role="dialog" aria-modal="true" aria-labelledby="demo-title">
+        <div class="bar">
+            <h2 id="demo-title">Scan sample documents</h2>
+            <button autofocus class="link" aria-label="Close" disabled="@busy" @onclick="Closed"><Glyph Name="Close" /></button>
+        </div>
+        <p>Choose documents from the last three months. The handwriting is simulated.</p>
+        <div class="samples">
+            @foreach (var doc in documents)
+            {
+                <label class="@(selected.Contains(doc) ? "chosen" : "")">
+                    <input type="checkbox" disabled="@(busy || queued.ContainsKey(doc))" checked="@selected.Contains(doc)"
+                           @onchange="e => Toggle(doc, e.Value is true)" />
+                    <b>@doc.Title</b>
+                    <img src="data:image/jpeg;base64,@Convert.ToBase64String(doc.Image)" alt="@doc.Title preview" />
+                    <small>@(queued.ContainsKey(doc) ? "Queued" : doc.Date.ToString("dd MMM yyyy"))</small>
+                </label>
+            }
+        </div>
+        <p>Rupiq AI sends these images to an external service for real scans. Charges may apply. Review each result before adding it to the sample ledger.</p>
+        @if (error.Length > 0)
+        {
+            <p role="alert">@error</p>
+        }
+        <div class="bar">
+            <button disabled="@(busy || queued.Count > 0)" @onclick="Shuffle">Shuffle</button>
+            @if (queued.Count > 0 && !busy)
+            {
+                <button @onclick="Review">Review queued</button>
+            }
+            <button class="primary" disabled="@(busy || !canScan || Remaining == 0)" @onclick="Scan">
+                @(busy ? "Preparing…" : $"Scan {Remaining} selected")
+            </button>
+        </div>
+    </section>
+</div>

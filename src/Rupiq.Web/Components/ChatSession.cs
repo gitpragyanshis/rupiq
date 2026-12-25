@@ -9,7 +9,10 @@ public sealed class ChatSession
     {
         public List<ChatTurn> Turns { get; } = [];
         public string WaitingQuestion { get; set; } = "";
-        public Guid? ReceiptId { get; set; }
+        public Guid? ReceiptId
+        {
+            get; set;
+        }
         public string Title => Turns.FirstOrDefault()?.Question ?? "New chat";
     }
     public List<Thread> Threads { get; } = [];
@@ -17,9 +20,20 @@ public sealed class ChatSession
 
     public void Record(string question, string answer)
     {
-        if (!Threads.Contains(Active)) Threads.Insert(0, Active);
-        if (Threads.Count > 20) Threads.RemoveAt(Threads.Count - 1);
+        if (!Threads.Contains(Active))
+        {
+            Threads.Insert(0, Active);
+        }
+
+        if (Threads.Count > 20)
+        {
+            Threads.RemoveAt(Threads.Count - 1);
+        }
+
         Active.Turns.Add(new(question, answer));
-        if (Active.Turns.Count > 50) Active.Turns.RemoveAt(0);
+        if (Active.Turns.Count > 50)
+        {
+            Active.Turns.RemoveAt(0);
+        }
     }
 }

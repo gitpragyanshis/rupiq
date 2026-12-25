@@ -10,10 +10,17 @@ public static class Inr
     public static bool TryToPaise(decimal rupees, out long paise)
     {
         paise = 0;
-        if (rupees <= 0 || rupees > ToRupees(MaxExpenseMinor)) return false;
+        if (rupees <= 0 || rupees > ToRupees(MaxExpenseMinor))
+        {
+            return false;
+        }
 
         var scaled = rupees * PaisePerRupee;
-        if (scaled != decimal.Truncate(scaled)) return false;
+        if (scaled != decimal.Truncate(scaled))
+        {
+            return false;
+        }
+
         paise = (long)scaled;
         return true;
     }

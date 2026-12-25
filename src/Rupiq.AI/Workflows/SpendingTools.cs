@@ -21,7 +21,11 @@ public sealed class SpendingTools(ISpendingReader reader, DateOnly today, Receip
 
     public string ReceiptDetails()
     {
-        if (receipt is null) return "Select a receipt first.";
+        if (receipt is null)
+        {
+            return "Select a receipt first.";
+        }
+
         var amount = receipt.AmountMinor is long value ? Money(value) : "amount unclear";
         return $"{(receipt.Saved ? "Saved" : "Unverified draft")} · {receipt.Merchant ?? "merchant unclear"} · {amount} · " +
             $"{receipt.Date?.ToString("dd MMM yyyy", India) ?? "date unclear"} · {receipt.Category ?? "uncategorized"}";
@@ -33,8 +37,16 @@ public sealed class SpendingTools(ISpendingReader reader, DateOnly today, Receip
     private bool Range(string start, string end, out DateOnly from, out DateOnly through)
     {
         through = default;
-        if (!Date(start, out from) || !Date(end, out through) || from > through || from > today) return false;
-        if (through > today) through = today;
+        if (!Date(start, out from) || !Date(end, out through) || from > through || from > today)
+        {
+            return false;
+        }
+
+        if (through > today)
+        {
+            through = today;
+        }
+
         return true;
     }
 
@@ -51,21 +63,36 @@ public sealed class SpendingTools(ISpendingReader reader, DateOnly today, Receip
     public async Task<string> Report(string view, string start, string end, string category, string merchant, int limit, CancellationToken ct)
     {
         if (!Range(start, end, out var from, out var through) || limit is < 1 or > 20 ||
-            category is not { Length: <= 60 } || merchant is not { Length: <= 60 }) return Clarify;
+            category is not { Length: <= 60 } || merchant is not { Length: <= 60 })
+        {
+            return Clarify;
+        }
 
         var rows = await Items(from, through, category, merchant, ct);
         var label = string.Join(" · ", new[] { Period(from, through), category, merchant }.Where(s => !string.IsNullOrWhiteSpace(s)));
-        if (rows.Length == 0) return $"No matching expenses for {label}.";
+        if (rows.Length == 0)
+        {
+            return $"No matching expenses for {label}.";
+        }
+
         var total = Money(rows.Sum(x => x.AmountMinor));
         var count = rows.Length == 1 ? "purchase" : "purchases";
-        if (view == "total") return $"You spent {total} across {rows.Length} {count} ({label}).";
+        if (view == "total")
+        {
+            return $"You spent {total} across {rows.Length} {count} ({label}).";
+        }
+
         if (view == "largest")
         {
             var top = rows.OrderByDescending(x => x.AmountMinor).ThenByDescending(x => x.SpentOn).ThenBy(x => x.Id)
                 .Take(limit).Select(x => $"{Money(x.AmountMinor)} at {x.Merchant} · {x.SpentOn:dd MMM yyyy}");
             return $"Largest purchases ({label})\n" + string.Join("\n", top);
         }
-        if (view is not ("categories" or "merchants" or "frequent" or "recurring")) return Clarify;
+        if (view is not ("categories" or "merchants" or "frequent" or "recurring"))
+        {
+            return Clarify;
+        }
+
         var groups = rows.GroupBy(x => view == "categories" ? x.Category : x.Merchant, StringComparer.OrdinalIgnoreCase)
             .Where(g => view != "recurring" || g.Select(x => (x.SpentOn.Year, x.SpentOn.Month)).Distinct().Count() >= 2)
             .Select(g => new { g.Key, Total = g.Sum(x => x.AmountMinor), Count = g.Count() })
@@ -79,7 +106,11 @@ public sealed class SpendingTools(ISpendingReader reader, DateOnly today, Receip
         string category, string merchant, CancellationToken ct)
     {
         if (!Range(start, end, out var a, out var b) || !Range(otherStart, otherEnd, out var c, out var d)
-            || category is not { Length: <= 60 } || merchant is not { Length: <= 60 }) return Clarify;
+            || category is not { Length: <= 60 } || merchant is not { Length: <= 60 })
+        {
+            return Clarify;
+        }
+
         var first = (await Items(a, b, category, merchant, ct)).Sum(x => x.AmountMinor);
         var second = (await Items(c, d, category, merchant, ct)).Sum(x => x.AmountMinor);
         var change = second == first ? "No change" : $"{Money(Math.Abs(second - first))} {(second > first ? "more" : "less")} in the second period";

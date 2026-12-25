@@ -25,7 +25,11 @@ public sealed class BillProcessingGrain(IDbContextFactory<RupiqDbContext> factor
         var ct = timeout.Token;
         await using var db = await factory.CreateDbContextAsync(ct);
         var bill = await db.Bills.FindAsync([this.GetPrimaryKey()], ct);
-        if (bill is null) return;
+        if (bill is null)
+        {
+            return;
+        }
+
         if (bill.Stage == BillStage.Discarding)
         {
             await store.DeleteAsync(bill, ct);
@@ -40,7 +44,11 @@ public sealed class BillProcessingGrain(IDbContextFactory<RupiqDbContext> factor
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 // Reuse the existing extraction job on network errors or timeouts.
-                if (ex is InvalidDataException or HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound }) bill.JobId = null;
+                if (ex is InvalidDataException or HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound })
+                {
+                    bill.JobId = null;
+                }
+
                 bill.Stage = BillStage.Failed;
                 bill.Notice = ex switch
                 {
@@ -52,7 +60,10 @@ public sealed class BillProcessingGrain(IDbContextFactory<RupiqDbContext> factor
                 };
             }
         }
-        else return;
+        else
+        {
+            return;
+        }
 
         await using var transaction = await db.Database.BeginTransactionAsync();
         await db.SetAuditActorAsync("bill-processor");
@@ -96,7 +107,11 @@ public sealed class BillProcessingGrain(IDbContextFactory<RupiqDbContext> factor
         var result = await ai.PollAsync(bill.JobId!, ct);
         if (result is null)
         {
-            if (++bill.PollCount >= 100) throw new TimeoutException();
+            if (++bill.PollCount >= 100)
+            {
+                throw new TimeoutException();
+            }
+
             return;
         }
         bill.DocumentType = result.DocumentType;
@@ -116,14 +131,23 @@ public sealed class BillProcessingGrain(IDbContextFactory<RupiqDbContext> factor
                 .Where(e => e.UserId == bill.UserId && e.Merchant == result.Merchant)
                 .Join(history.Categories, e => e.CategoryId, c => c.Id, (e, c) => c.Name)
                 .Distinct().Take(2).ToArrayAsync(ct);
-            if (matches.Length == 1) bill.Category = matches[0];
+            if (matches.Length == 1)
+            {
+                bill.Category = matches[0];
+            }
             else if (result.DocumentType is "receipt" or "invoice")
             {
                 // Optional categorization must never force another paid extraction.
-                try { bill.Category = await ai.CategorizeAsync(result.Merchant, result.Description, ct); }
+                try
+                {
+                    bill.Category = await ai.CategorizeAsync(result.Merchant, result.Description, ct);
+                }
                 catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException
                     or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException
-                    or FormatException or IOException) { bill.Category = null; }
+                    or FormatException or IOException)
+                {
+                    bill.Category = null;
+                }
             }
         }
         bill.BillDate = result.Date;

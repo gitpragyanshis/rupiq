@@ -10,8 +10,21 @@ namespace Rupiq.Web.Components;
 public partial class ReceiptChat
 {
     [Parameter, EditorRequired] public string[] Categories { get; set; } = [];
-    [Parameter] public DateOnly Today { get; set; }
-    [Parameter] public EventCallback<DateOnly> Saved { get; set; }
+    [Parameter]
+    public bool Sample
+    {
+        get; set;
+    }
+    [Parameter]
+    public DateOnly Today
+    {
+        get; set;
+    }
+    [Parameter]
+    public EventCallback<DateOnly> Saved
+    {
+        get; set;
+    }
 
     private readonly CancellationTokenSource lifetime = new();
     private HttpClient api = default!;
@@ -36,11 +49,19 @@ public partial class ReceiptChat
         RemoveFile();
         draft = "";
         Session.Active = thread;
-        if (thread.ReceiptId is not Guid id) return;
+        if (thread.ReceiptId is not Guid id)
+        {
+            return;
+        }
+
         await Run(async () =>
         {
             var bill = await api.GetFromJsonAsync<Receipt>($"api/bills/{id}", lifetime.Token);
-            if (bill is null) return;
+            if (bill is null)
+            {
+                return;
+            }
+
             Select(bill);
             await ResumeQuestion();
         });
@@ -73,14 +94,20 @@ public partial class ReceiptChat
         }
         staged = e.File;
         camera = fromCamera;
-        if (staged.ContentType == "application/pdf") return;
+        if (staged.ContentType == "application/pdf")
+        {
+            return;
+        }
+
         try
         {
             var image = await staged.RequestImageFileAsync("image/jpeg", 240, 240);
             using var buffer = new MemoryStream();
             await image.OpenReadStream(BillUpload.MaxBytes, lifetime.Token).CopyToAsync(buffer, lifetime.Token);
             if (image.ContentType == "image/jpeg" && buffer.Length is > 0 and < 500000)
+            {
                 thumbnail = "data:image/jpeg;base64," + Convert.ToBase64String(buffer.ToArray());
+            }
         }
         catch (JSException) { /* Keep the filename when the browser cannot generate a preview. */ }
     });
@@ -103,11 +130,19 @@ public partial class ReceiptChat
         {
             var file = staged;
             await Upload(file);
-            if (current is null) return;
+            if (current is null)
+            {
+                return;
+            }
+
             RemoveFile();
             Session.Record($"Attached {file.Name}", StageText(current));
         }
-        if (question.Length == 0) return;
+        if (question.Length == 0)
+        {
+            return;
+        }
+
         if (current is not null && current.Stage is not ("Completed" or "AwaitingConfirmation"))
         {
             if (current.Stage == "Rejected")
@@ -129,7 +164,11 @@ public partial class ReceiptChat
         try
         {
             await StreamReply();
-            if (string.IsNullOrWhiteSpace(partialReply)) throw new IOException();
+            if (string.IsNullOrWhiteSpace(partialReply))
+            {
+                throw new IOException();
+            }
+
             lifetime.Token.ThrowIfCancellationRequested();
             Session.Record(question, partialReply);
         }
@@ -143,14 +182,22 @@ public partial class ReceiptChat
 
     private async Task ResumeQuestion()
     {
-        if (current is null || Session.Active.WaitingQuestion is not { Length: > 0 } question) return;
+        if (current is null || Session.Active.WaitingQuestion is not { Length: > 0 } question)
+        {
+            return;
+        }
+
         if (current.Stage == "Rejected")
         {
             draft = question;
             Session.Active.WaitingQuestion = "";
             return;
         }
-        if (current.Stage is not ("AwaitingConfirmation" or "Completed")) return;
+        if (current.Stage is not ("AwaitingConfirmation" or "Completed"))
+        {
+            return;
+        }
+
         Session.Active.WaitingQuestion = "";
         await Answer(question);
     }
@@ -184,14 +231,22 @@ public partial class ReceiptChat
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender) return;
+        if (!firstRender)
+        {
+            return;
+        }
+
         await JS.InvokeVoidAsync("rupiqChat.bind", root);
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
         try
         {
             while (await timer.WaitForNextTickAsync(lifetime.Token))
             {
-                if (busy || (!history.Any(Processing) && (current is null || !Processing(current)))) continue;
+                if (busy || (!history.Any(Processing) && (current is null || !Processing(current))))
+                {
+                    continue;
+                }
+
                 await Refresh();
                 StateHasChanged();
             }
@@ -232,10 +287,17 @@ public partial class ReceiptChat
 
     private async Task Run(Func<Task> action)
     {
-        if (busy) return;
+        if (busy)
+        {
+            return;
+        }
+
         busy = true;
         error = "";
-        try { await action(); }
+        try
+        {
+            await action();
+        }
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or System.Text.Json.JsonException)
         {
             error = "Couldn’t complete that request. Refresh recent receipts to check its status.";
@@ -253,7 +315,12 @@ public partial class ReceiptChat
             var latest = history.FirstOrDefault(r => r.Id == old.Id)
                 ?? await api.GetFromJsonAsync<Receipt>($"api/bills/{old.Id}", lifetime.Token);
             if (latest is not null && old.Stage != latest.Stage)
-                Select(latest with { Duplicate = old.Duplicate });
+            {
+                Select(latest with
+                {
+                    Duplicate = old.Duplicate
+                });
+            }
         }
         await ResumeQuestion();
     }
@@ -282,8 +349,15 @@ public partial class ReceiptChat
     {
         response.EnsureSuccessStatusCode();
         var item = await response.Content.ReadFromJsonAsync<Receipt>(lifetime.Token);
-        if (item is null || item.Stage == "Discarding") Detach();
-        else Select(item);
+        if (item is null || item.Stage == "Discarding")
+        {
+            Detach();
+        }
+        else
+        {
+            Select(item);
+        }
+
         await LoadHistory();
     }
 

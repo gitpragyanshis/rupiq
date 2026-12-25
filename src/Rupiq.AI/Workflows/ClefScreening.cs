@@ -11,7 +11,10 @@ public sealed class ClefScreening : IReceiptScreening
     public ClefScreening(HttpClient http, ConfidenceThresholds thresholds)
     {
         if (http.BaseAddress != SarvamBills.Endpoint)
+        {
             throw new InvalidOperationException("Clef screening requires the official Sarvam API.");
+        }
+
         this.http = http;
         this.thresholds = thresholds;
     }
@@ -45,7 +48,11 @@ public sealed class ClefScreening : IReceiptScreening
         var answer = result.GetProperty("answers").GetProperty("document");
         var choice = answer.GetProperty("choice").GetString() ?? throw new InvalidDataException();
         var probability = answer.GetProperty("probabilities").GetProperty(choice).GetDouble();
-        if (probability is < 0 or > 1) throw new InvalidDataException();
+        if (probability is < 0 or > 1)
+        {
+            throw new InvalidDataException();
+        }
+
         return choice switch
         {
             "bill" when probability >= thresholds.ClefAccept => ScanDecision.Scan,

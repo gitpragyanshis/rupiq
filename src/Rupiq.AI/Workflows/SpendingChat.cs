@@ -65,7 +65,10 @@ public sealed class SpendingChat(HttpClient client)
             turns.Add(new(ChatRole.Assistant, turn.Answer));
         }
         turns.Add(new(ChatRole.User, request.Question));
-        try { await agent.RunAsync(turns, cancellationToken: ct); }
+        try
+        {
+            await agent.RunAsync(turns, cancellationToken: ct);
+        }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or KeyNotFoundException)
         {
             answer = SpendingTools.Clarify;
@@ -81,7 +84,11 @@ public sealed class SpendingChat(HttpClient client)
         var singleTip = System.Text.RegularExpressions.Regex.IsMatch(request.Question,
             @"\b(one|1|a single) (practical |quick |simple )?(saving |savings )?tip\b",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        if (singleTip) categories = categories.Take(1).ToArray();
+        if (singleTip)
+        {
+            categories = categories.Take(1).ToArray();
+        }
+
         var guidance = singleTip ? "Give exactly one actionable tip on one line." : "Give short qualitative saving suggestions.";
         var messages = new[]
         {
@@ -97,15 +104,29 @@ public sealed class SpendingChat(HttpClient client)
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct));
         while (await reader.ReadLineAsync(ct) is { } line)
         {
-            if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+            if (!line.StartsWith("data:", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             var data = line[5..].Trim();
-            if (data == "[DONE]") yield break;
+            if (data == "[DONE]")
+            {
+                yield break;
+            }
+
             using var doc = JsonDocument.Parse(data);
             var root = doc.RootElement;
-            if (!root.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0) continue;
+            if (!root.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0)
+            {
+                continue;
+            }
+
             if (choices[0].TryGetProperty("delta", out var delta) && delta.TryGetProperty("content", out var content)
                 && content.ValueKind == JsonValueKind.String && content.GetString() is { Length: > 0 } chunk)
+            {
                 yield return chunk;
+            }
         }
         throw new IOException("The chat stream ended prematurely.");
     }

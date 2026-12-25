@@ -20,7 +20,10 @@ internal sealed class BillWorker(IDbContextFactory<RupiqDbContext> factory, IGra
                 await Parallel.ForEachAsync(ids, new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = stop },
                     async (id, ct) =>
                     {
-                        try { await grains.GetGrain<IBillProcessingGrain>(id).ProcessAsync().WaitAsync(ct); }
+                        try
+                        {
+                            await grains.GetGrain<IBillProcessingGrain>(id).ProcessAsync().WaitAsync(ct);
+                        }
                         catch (Exception ex) when (!ct.IsCancellationRequested)
                         {
                             log.LogWarning("Bill {Id} will be retried after {Error}", id, ex.GetType().Name);

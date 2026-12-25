@@ -1,5 +1,6 @@
 using Azure.Storage.Blobs;
 using Rupiq.AI.Workflows;
+using Rupiq.Contracts.Bills;
 using Rupiq.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -33,7 +34,9 @@ var sarvam = builder.Services.AddHttpClient("Sarvam", http =>
 {
     http.BaseAddress = SarvamBills.Endpoint;
     if (builder.Configuration["Sarvam:ApiKey"]?.Trim() is { Length: > 0 } key)
+    {
         http.DefaultRequestHeaders.Add("api-subscription-key", key);
+    }
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
 {
     AllowAutoRedirect = false,
@@ -43,14 +46,28 @@ var sarvam = builder.Services.AddHttpClient("Sarvam", http =>
 sarvam.AddTypedClient<SpendingChat>();
 sarvam.AddTypedClient<IBillIngestionWorkflow, SarvamBills>();
 if (builder.Configuration.GetValue<bool>("Sarvam:EnableClefPreScan"))
+{
     sarvam.AddTypedClient<IReceiptScreening, ClefScreening>();
+}
 else
+{
     builder.Services.AddSingleton<IReceiptScreening, DirectScan>();
+}
+
 builder.Services.AddHostedService<BillWorker>();
 
 var app = builder.Build();
 app.MapHealthChecks("/health");
 app.MapExpenses();
 app.MapBills();
+if (app.Services.GetRequiredService<Ledger>().Sample)
+{
+    app.MapGet("/api/demo/documents", (HttpContext context, IBillIngestionWorkflow scanner) =>
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        return new DemoBatch(scanner.IsConfigured, DemoDocuments.Create(DateOnly.FromDateTime(DateTime.Today)));
+    });
+}
+
 app.MapChat();
 app.Run();

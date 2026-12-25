@@ -4,7 +4,10 @@ namespace Rupiq.AI.Workflows;
 
 public interface IBillIngestionWorkflow
 {
-    bool IsConfigured { get; }
+    bool IsConfigured
+    {
+        get;
+    }
     Task<string?> CategorizeAsync(string merchant, string? description, CancellationToken ct);
     Task<string> StartAsync(Bill bill, byte[] document, CancellationToken ct);
     Task<ExtractedBill?> PollAsync(string jobId, CancellationToken ct);

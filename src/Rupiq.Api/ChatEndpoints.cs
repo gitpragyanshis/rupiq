@@ -16,15 +16,25 @@ internal static class ChatEndpoints
         RupiqDbContext db, HttpContext context, CancellationToken ct)
     {
         if (context.Request.Headers["X-Rupiq-Client"] != "Blazor" || !question.IsValid())
+        {
             return Results.BadRequest();
+        }
+
         context.Response.Headers.CacheControl = "no-store";
         ReceiptFacts? receipt = null;
         if (question.ReceiptId is Guid id)
         {
             var bill = await db.Bills.AsNoTracking().SingleOrDefaultAsync(x => x.UserId == ledger.Id && x.Id == id, ct);
-            if (bill is null) return Results.NotFound();
+            if (bill is null)
+            {
+                return Results.NotFound();
+            }
+
             if (bill.Stage is not (BillStage.Completed or BillStage.AwaitingConfirmation))
+            {
                 return Results.Conflict();
+            }
+
             receipt = new(bill.Merchant, bill.BillDate, bill.TotalMinor, bill.Category, bill.Stage == BillStage.Completed);
         }
         var tools = new SpendingTools(new LedgerReader(db, ledger.Id), DateOnly.FromDateTime(DateTime.Today), receipt);

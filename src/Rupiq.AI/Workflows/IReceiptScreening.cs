@@ -1,6 +1,9 @@
 namespace Rupiq.AI.Workflows;
 
-public enum ScanDecision { Review, Scan, Reject }
+public enum ScanDecision
+{
+    Review, Scan, Reject
+}
 
 public interface IReceiptScreening
 {

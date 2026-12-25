@@ -29,8 +29,20 @@ public class SpendingChatTests
         {
             Assert.Equal("https://api.sarvam.ai/v2/chat/completions", request.RequestUri!.AbsoluteUri);
             Bodies.Add(JsonSerializer.Deserialize<JsonElement>(await request.Content!.ReadAsStringAsync(ct)));
-            var call = new { id = "call_1", type = "function", function = new { name = function, arguments } };
-            var json = JsonSerializer.Serialize(new { choices = new[] { new { message = new { tool_calls = new[] { call } } } } });
+            var call = new
+            {
+                id = "call_1",
+                type = "function",
+                function = new
+                {
+                    name = function,
+                    arguments
+                }
+            };
+            var json = JsonSerializer.Serialize(new
+            {
+                choices = new[] { new { message = new { tool_calls = new[] { call } } } }
+            });
             return new HttpResponseMessage
             {
                 Content = new StringContent(Bodies.Count == 1 ? json : """
@@ -118,7 +130,11 @@ public class SpendingChatTests
     {
         using var handler = new FakeProvider();
         using var client = new HttpClient(handler) { BaseAddress = new Uri(url) };
-        if (key) client.DefaultRequestHeaders.Add("api-subscription-key", "test");
+        if (key)
+        {
+            client.DefaultRequestHeaders.Add("api-subscription-key", "test");
+        }
+
         Assert.Single(await new SpendingChat(client).Reply(Request, Tools, default).ToListAsync());
         Assert.Empty(handler.Bodies);
     }
@@ -154,8 +170,17 @@ public class SpendingChatTests
     public void RequiresTextAndBoundsHistory()
     {
         Assert.True(Request.IsValid());
-        Assert.False((Request with { Question = " " }).IsValid());
-        Assert.False((Request with { Question = new string('a', 2001) }).IsValid());
-        Assert.False((Request with { History = Enumerable.Repeat(Request.History[0], 7).ToArray() }).IsValid());
+        Assert.False((Request with
+        {
+            Question = " "
+        }).IsValid());
+        Assert.False((Request with
+        {
+            Question = new string('a', 2001)
+        }).IsValid());
+        Assert.False((Request with
+        {
+            History = Enumerable.Repeat(Request.History[0], 7).ToArray()
+        }).IsValid());
     }
 }

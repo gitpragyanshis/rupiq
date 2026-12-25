@@ -15,7 +15,9 @@ public sealed class RupiqDbContext(DbContextOptions<RupiqDbContext> options) : D
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(actor);
         if (Database.CurrentTransaction is null)
+        {
             throw new InvalidOperationException("An audit actor requires an active transaction.");
+        }
 
         await Database.ExecuteSqlInterpolatedAsync(
             $"SELECT set_config('rupiq.actor', {actor}, true)", ct);

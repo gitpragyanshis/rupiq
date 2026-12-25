@@ -16,6 +16,8 @@ public sealed class ConfidenceThresholds
     private static void Check(double value, string name)
     {
         if (!double.IsFinite(value) || value is < 0 or > 1)
+        {
             throw new InvalidOperationException($"Sarvam:ConfidenceThresholds:{name} must be between 0 and 1.");
+        }
     }
 }

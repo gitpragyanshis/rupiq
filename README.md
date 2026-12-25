@@ -48,6 +48,12 @@ By default Rupiq uses only Sarvam's own models through official Sarvam APIs and 
 
 The private `receipts` container in Aspire’s persistent Azurite volume stores originals at `{profileId}/{yyyy}/{MM}/{billId}/original.{ext}`. PostgreSQL stores processing state and extracted fields in `bills`. Exact duplicate uploads reuse the same bill within a profile. Discarding a draft removes its file and row asynchronously. Documents classified as unrelated are removed and leave a rejection record. Confirmed originals remain available. Keep the app local because anyone who can reach the API can access the active profile’s receipts.
 
+### Scan sample documents
+
+Run `make demo` and open **Sample receipts** in the header. Preview a café receipt, a utility bill and a simulated handwritten kirana slip dated across the current and previous two calendar months. **Shuffle** generates fresh dates, amounts and receipt numbers locally. The slip uses the [Caveat font](src/Rupiq.Api/Demo/Fonts/OFL.txt).
+
+Select the images to process and choose **Scan selected**. This uses the configured live receipt workflow and may consume credits. Previews are free. PostgreSQL stores extracted drafts in `bills` with source `Demo`, and the private blob container holds the originals. Confirm each result to save the linked expense in the sample ledger. Reopen unfinished drafts from **Chat → Recent receipts**. The generator is unavailable in personal mode.
+
 ### Optional pre-scan
 
 Set `EnableClefPreScan` to `true` inside the existing `Sarvam` section in `src/Rupiq.Api/appsettings.json` and restart the API. The default is `false`. Both profiles use this setting and the same API key.
@@ -65,6 +71,7 @@ Set `Sarvam.ConfidenceThresholds` in the API settings using the [example](src/Ru
 | `make demo` | Start with sample data |
 | `make build` | Build the solution |
 | `make test` | Run tests |
+| `make format` | Add missing C# braces and format the solution with the .NET SDK |
 | `make migration NAME=AddGoals` | Generate an EF migration |
 | `make doctor` | Check prerequisites and suggest fixes |
 | `make setup` | Interactively install missing prerequisites |

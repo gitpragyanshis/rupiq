@@ -10,9 +10,11 @@ internal sealed record Ledger(bool Sample)
     {
         await db.SetAuditActorAsync($"profile:{Id}", ct);
         if (!Sample)
+        {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO users (id, display_name) VALUES ({Id}, 'Personal')
                 ON CONFLICT (id) DO NOTHING
                 """, ct);
+        }
     }
 }

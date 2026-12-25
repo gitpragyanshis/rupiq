@@ -10,9 +10,17 @@ public static class BillUpload
 
     public static readonly IReadOnlyDictionary<string, string> Languages = new Dictionary<string, string>
     {
-        ["indic"] = "Auto · Indian languages", ["en-IN"] = "English", ["hi-IN"] = "Hindi",
-        ["bn-IN"] = "Bengali", ["gu-IN"] = "Gujarati", ["kn-IN"] = "Kannada",
-        ["ml-IN"] = "Malayalam", ["mr-IN"] = "Marathi", ["od-IN"] = "Odia",
-        ["pa-IN"] = "Punjabi", ["ta-IN"] = "Tamil", ["te-IN"] = "Telugu"
+        ["indic"] = "Auto · Indian languages",
+        ["en-IN"] = "English",
+        ["hi-IN"] = "Hindi",
+        ["bn-IN"] = "Bengali",
+        ["gu-IN"] = "Gujarati",
+        ["kn-IN"] = "Kannada",
+        ["ml-IN"] = "Malayalam",
+        ["mr-IN"] = "Marathi",
+        ["od-IN"] = "Odia",
+        ["pa-IN"] = "Punjabi",
+        ["ta-IN"] = "Tamil",
+        ["te-IN"] = "Telugu"
     };
 }

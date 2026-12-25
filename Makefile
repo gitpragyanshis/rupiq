@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help run demo build test migration doctor setup
+.PHONY: help run demo build test format migration doctor setup
 
 help:
 	@echo "  make              Show all available commands"
@@ -16,6 +16,10 @@ build: ## Build the solution
 
 test: ## Run tests
 	dotnet test
+
+format: ## Add missing braces and format C# code
+	dotnet format style Rupiq.slnx --diagnostics IDE0011 --exclude src/Rupiq.Infrastructure/Data/Migrations
+	dotnet format whitespace Rupiq.slnx --no-restore --exclude src/Rupiq.Infrastructure/Data/Migrations
 
 migration: ## Generate an EF migration with NAME=AddGoals
 	@case "$$NAME" in ''|[0-9]*|*[!a-zA-Z0-9_]*) echo 'Usage: make migration NAME=AddGoals' >&2; exit 2;; esac

@@ -41,7 +41,10 @@
         @if (current != null)
         {
             <div class="attachment"><Glyph Name="Bills" /> @current.FileName</div>
-            @if (current.Duplicate) { <p>This file is already in your receipts. I opened the existing record.</p> }
+            @if (current.Duplicate)
+            {
+                <p>This file is already in your receipts. I opened the existing record.</p>
+            }
             @if (current.Stage is "Uploaded" or "ReadyToExtract" or "Extracting")
             {
                 <p role="status">@StageText(current) …</p>
@@ -84,9 +87,12 @@
                     </div>
                     <label>Category<select required @bind="category">
                         <option value="">Choose a category</option>
-                        @foreach (var item in Categories) { <option>@item</option> }
+                        @foreach (var item in Categories)
+                        {
+                            <option>@item</option>
+                        }
                     </select></label>
-                    <label class="check"><input type="checkbox" required @bind="verified" /> This is my paid expense and I’ve checked the total.</label>
+                    <label class="check"><input type="checkbox" required @bind="verified" /> @(Sample ? "I’ve checked this sample expense and total." : "This is my paid expense and I’ve checked the total.")</label>
                     <div class="actions">
                         <button class="primary" disabled="@(busy || !verified)">Confirm &amp; save</button>
                         <button type="button" disabled="@busy" @onclick='() => Act("discard")'>Discard</button>
@@ -96,11 +102,20 @@
             @if (current.Stage is not ("Rejected" or "Discarding"))
             {
                 <button class="link" disabled="@busy" @onclick="TogglePreview">@(preview == "" ? "Show first page" : "Hide preview")</button>
-                @if (preview != "") { <img src="@preview" alt="First page of the selected receipt" /> }
+                @if (preview != "")
+                {
+                    <img src="@preview" alt="First page of the selected receipt" />
+                }
             }
         }
-        @if (busy) { <small role="status">Working…</small> }
-        @if (error != "") { <p role="alert">@error</p> }
+        @if (busy)
+        {
+            <small role="status">Working…</small>
+        }
+        @if (error != "")
+        {
+            <p role="alert">@error</p>
+        }
         @if (current != null)
         {
             <button class="link" disabled="@busy" @onclick="Detach">Close receipt</button>
@@ -118,8 +133,14 @@
             @if (staged is not null)
             {
                 <div class="file-card">
-                    @if (thumbnail.Length > 0) { <img src="@thumbnail" alt="Receipt preview" /> }
-                    else { <Glyph Name="Bills" /> }
+                    @if (thumbnail.Length > 0)
+                    {
+                        <img src="@thumbnail" alt="Receipt preview" />
+                    }
+                    else
+                    {
+                        <Glyph Name="Bills" />
+                    }
                     <b>@staged.Name</b>
                     <button disabled="@busy" @onclick="RemoveFile" aria-label="Remove attachment"><Glyph Name="Close" /></button>
                 </div>
@@ -157,7 +178,10 @@
     </article>
     <article class="history">
         <h2>Recent chats</h2>
-        @if (Session.Threads.Count == 0) { <p>Chats stay here until you reload or end this session.</p> }
+        @if (Session.Threads.Count == 0)
+        {
+            <p>Chats stay here until you reload or end this session.</p>
+        }
         @foreach (var thread in Session.Threads)
         {
             <button class="@(Session.Active == thread ? "selected" : "")" disabled="@busy" @onclick="() => SwitchChat(thread)">
@@ -166,7 +190,10 @@
         }
 
         <div class="bar"><h2>Recent receipts</h2><button class="link" disabled="@busy" @onclick="Refresh">Refresh</button></div>
-        @if (history.Length == 0) { <p>Uploads will appear here.</p> }
+        @if (history.Length == 0)
+        {
+            <p>Uploads will appear here.</p>
+        }
         @foreach (var bill in history)
         {
             <button class="@(bill.Id == current?.Id ? "selected" : "")" disabled="@busy" @onclick="async () => { await NewChat(); Select(bill); }">

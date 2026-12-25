@@ -1,6 +1,103 @@
 # Rupiq
 
-A mobile-first savings coach built with Blazor and Fluent UI. The Blazor dashboard reads and saves INR expenses through the API in PostgreSQL. Upload printed or handwritten bills, review the suggested details and confirm an expense.
+Rupiq is a mobile-friendly personal finance assistant for tracking spending in Indian rupees. Add an expense, review a scanned bill or ask questions about your spending. The dashboard shows monthly trends, category totals and recent transactions.
+
+**Keep Rupiq local.** There is no sign-in yet. Anyone who can reach the running instance can access the active ledger and receipts and use configured AI services.
+
+[Run locally](#run-locally) · [Try the demo](#try-the-demo) · [How it works](#how-it-works) · [Make commands](#make-shortcuts) · [Database setup](#database-setup)
+
+## Run locally
+
+### 1. Get the project
+
+Install Git and GNU Make and use a POSIX shell (Git Bash on Windows). Run all subsequent commands from the repository root.
+
+```sh
+git clone https://github.com/gitpragyanshis/rupiq.git
+cd rupiq
+```
+
+### 2. Check prerequisites
+
+```sh
+make doctor
+make setup  # Only if prerequisites are missing
+make doctor
+```
+
+1. `make doctor` checks the .NET 10 SDK, trusted development HTTPS certificate, Aspire CLI 17 and a reachable Docker or Podman runtime. It prints suggested fixes without installing anything.
+2. Skip `make setup` if everything passes. Otherwise, it prompts before each installation or certificate trust change. Press Enter to skip a command. Package managers may request administrator access. Start your container runtime yourself, reopen the terminal if PATH changed, and rerun `make doctor`.
+
+Setup suggests Homebrew on macOS, apt or dnf on Linux, and WinGet on Windows. Package availability depends on your configured repositories. For manual setup, see the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0), [Aspire CLI](https://aspire.dev/get-started/install-cli/) and [Docker](https://docs.docker.com/get-started/get-docker/) guides. If you already have another Aspire version, review the suggested command before changing it.
+
+### 3. Configure local settings (optional)
+
+You can start with **no API key**. Manual expense entry, charts and basic spending questions work locally. Aspire supplies the service connections. You do not need a separate PostgreSQL installation.
+
+- **AI features** — To scan receipts or use AI chat, copy the [API settings example](src/Rupiq.Api/appsettings.example.json) using the command below. Set `Sarvam.ApiKey` in the resulting file. If it already exists, edit it in place.
+- **Port conflict** — If another service uses port 5432, create or edit `src/Rupiq.AppHost/appsettings.json` and merge in `{ "PostgreSQL": { "Port": 5433 } }`. Choose any free port.
+
+```sh
+cp -n src/Rupiq.Api/appsettings.example.json src/Rupiq.Api/appsettings.json
+```
+
+Both local settings files are ignored by Git. Keep secrets out of the example file. Restart the stack after changing settings.
+
+### 4. Start Rupiq
+
+| Command | What opens |
+| --- | --- |
+| `make run` | Your personal ledger, empty on first use |
+| `make demo` | A separate test ledger with 84 sample expenses |
+
+> [!IMPORTANT]
+> **Demo mode is temporary and for testing only. It will be removed.** Use synthetic documents in this mode. Scanning receipts and using AI chat can consume real API credits in either mode.
+
+Run **one** of the commands above. Both run `make doctor` first. On first launch, allow time for package and container image downloads.
+
+1. Open the Aspire dashboard URL printed in the terminal.
+2. Wait for **seeder** to finish successfully and **api** and **web** to become healthy. The seeder applies migrations automatically.
+3. Open the **web** endpoint from the dashboard. The web port can change between runs.
+4. Press Ctrl+C in the terminal to stop Rupiq before switching modes. The database and receipt files persist across restarts.
+
+Without Make, run `aspire run` after installing the prerequisites. This skips the Makefile checks.
+
+## Try the demo
+
+1. Start `make demo`. In **Overview**, select **December 2026** to see seeded transactions, even if the current month is empty.
+2. Open **Ask Rupiq** and ask “How much did I spend on dining in November 2026?” Try a follow-up about December.
+3. With an API key configured, open **Sample receipts**, preview a document and choose **Scan selected**. Review the extracted details and confirm the expense. Select the receipt’s month in **Overview** to see the updated total.
+4. Without a key, use **Add expense** to test the same dashboard update manually.
+
+The seeder imports the October–December 2026 transactions once. Later demo runs reuse the sample ledger, including your changes. Switching to `make run` leaves the sample ledger intact. The personal profile is created on first upload or save. Both profiles share the five built-in categories.
+
+To start the test profile directly from a POSIX shell, use `SeedSampleData=true aspire run`.
+
+## How it works
+
+```mermaid
+flowchart TD
+    Web["Blazor web app"] --> API["ASP.NET Core API selects the active profile"]
+    API -->|Manual expense| Save["Save expense in PostgreSQL"]
+    API -->|Receipt| Check["Validate file and check for duplicates"]
+    Check -->|Existing file| Existing["Reopen existing bill"]
+    Check -->|New file| Blob["Store original in private Azurite storage"]
+    Blob --> Grain["Orleans processes the bill"]
+    Grain -->|Scanning enabled| Scan["Document AI extracts bill details"]
+    Scan -->|Recognized bill| Category["Use merchant history or ask Prism"]
+    Category --> Review["Review and correct the draft"]
+    Grain -->|Manual entry| Review
+    Review -->|User confirms| Save
+    Save --> Dashboard["Refresh dashboard totals"]
+    API -->|Question| Chat{"Handled locally?"}
+    Chat -->|Yes| Calc["Local .NET calculations on saved expenses in this profile"]
+    Chat -->|No, key configured| Agent["Microsoft Agent Framework and Sarvam 105B"]
+    Agent -->|Read-only spending tool| Calc
+    Agent -->|Coaching| Reply["Chat response"]
+    Calc --> Reply
+```
+
+Only confirmed expenses affect spending totals. The API scopes queries to the active user ID and calculates amounts in integer paise. The model can request a spending calculation but cannot save an expense.
 
 ## Chat
 
@@ -14,33 +111,13 @@ For other questions, set `Sarvam.ApiKey` in the API settings. Microsoft Agent Fr
 
 The API binds queries to the active personal or demo user ID. It checks receipt ownership independently. The browser and model cannot choose the user ID. Local .NET code filters and ranks expenses, sums integer paise, compares periods and formats INR. A financial tool returns its answer directly. The model receives the question, up to six previous exchanges (which can contain amounts), the date and whether a receipt is selected. Qualitative coaching uses a separate streaming Sarvam 105B Conversations call with the question and up to three top category names. A chat question sent during scanning waits in the current session until receipt details are available.
 
-Keep this deployment local. The active ledger is shared by everyone connected to the instance until login-based user identity is implemented.
-
-## Run locally
-
-From the repository root, use GNU Make and a POSIX shell (Git Bash on Windows).
-
-```sh
-make doctor
-make setup
-make demo
-```
-
-1. `make doctor` checks the .NET 10 SDK, trusted development HTTPS certificate, Aspire CLI 17 and a reachable Docker or Podman runtime. It prints suggested fixes without installing anything.
-2. Skip `make setup` if everything passes. Otherwise, it prompts before each installation or certificate trust change. Press Enter to skip a command. Package managers may request administrator access. Start your container runtime yourself, reopen the terminal if PATH changed, and rerun `make doctor`.
-3. Use `make demo` for sample data or `make run` for personal data. Both check prerequisites first and stop on failure. Open the **web** endpoint in the Aspire dashboard. The first run downloads container images. Stop with Ctrl+C before switching profiles.
-
-Setup suggests Homebrew on macOS, apt or dnf on Linux, and WinGet on Windows. Package availability depends on your configured repositories. For manual setup, see the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0), [Aspire CLI](https://aspire.dev/get-started/install-cli/) and [Docker](https://docs.docker.com/get-started/get-docker/) guides. If you already have another Aspire version, review the suggested command before changing it.
-
-Without Make, run `aspire run` after installing the prerequisites. This skips the Makefile checks.
-
 ## AI provider policy
 
 By default Rupiq uses only Sarvam's own models through official Sarvam APIs and the hackathon products listed in [AGENTS.md](AGENTS.md). This applies to all current and future AI features. External inference gateways are excluded. The sole third-party exception is optional Clef receipt screening through Sarvam. If Sarvam is unavailable, receipts support manual entry.
 
 ## Receipt processing
 
-1. Copy `src/Rupiq.Api/appsettings.example.json` to `src/Rupiq.Api/appsettings.json` if the local file is missing. Set `Sarvam.ApiKey` inside the existing JSON object and restart the stack. Keep the key in the ignored file. Without a key, choose manual entry after uploading.
+1. [Configure the API key](#3-configure-local-settings-optional) for automatic extraction, or choose manual entry after uploading.
 2. Open **Chat** or **Ask Rupiq**. Attachments are optional. Drop or select a JPEG, PNG or unlocked PDF (10 MB maximum, up to five pages). On mobile, you can also take a photo. For handwritten slips, include all four corners, select handwriting and optionally choose the language. Review the attachment and press **Send**.
 3. After local file validation and duplicate checks, by default each new upload automatically goes to [Sarvam Document AI](https://docs.sarvam.ai/doc-ai/extract/configuration) when a key is configured. Both profiles can incur charges, including for unrelated documents. Select **Handwritten bill** before uploading for advanced mode. Otherwise the scan uses basic mode. Use **Add expense** to skip scanning.
 4. Document AI returns the document type and purchase details. When a recognized bill has a merchant and no consistent category in your history, [Sarvam Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) receives only the extracted merchant and short purchase description for categorization. If the prediction is uncertain, choose the category yourself.
@@ -75,20 +152,6 @@ Set `Sarvam.ConfidenceThresholds` in the API settings using the [example](src/Ru
 | `make migration NAME=AddGoals` | Generate an EF migration |
 | `make doctor` | Check prerequisites and suggest fixes |
 | `make setup` | Interactively install missing prerequisites |
-
-## Expense profiles
-
-By default, `aspire run` starts with a personal ledger. The first upload or saved expense creates the personal profile. The five categories are always available.
-
-To opt into a separate demo profile on macOS or Linux, stop the stack and run:
-
-```sh
-SeedSampleData=true aspire run
-```
-
-The seeder imports 84 sample expenses from October through December 2026 once. Subsequent demo runs reuse the same profile, including any manual entries. Restart without the flag to return to the personal ledger. Switching profiles never deletes data.
-
-These are local profiles without authentication. Anyone with access to the running app or API can read and add expenses in the active profile.
 
 ## Solution
 

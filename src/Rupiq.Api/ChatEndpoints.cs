@@ -8,8 +8,71 @@ internal static class ChatEndpoints
 {
     public static void MapChat(this WebApplication app)
     {
+        var voice = app.MapGroup("/api/chat/voice").AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            http.Response.Headers.CacheControl = "no-store";
+            if (http.Request.Headers["X-Rupiq-Client"] != "Blazor")
+            {
+                return Results.BadRequest();
+            }
+            try
+            {
+                return await next(context);
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+            {
+                return Results.StatusCode(429);
+            }
+            catch (Exception ex) when (ex is InvalidDataException or HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+            {
+                return Results.StatusCode(502);
+            }
+        });
+        voice.MapGet("/enabled", (LanguageService service) => service.Enabled);
+        voice.MapPost("/transcribe", Transcribe)
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(ChatLanguages.MaxAudioBytes));
+        voice.MapPost("/speak", Speak)
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(32000));
+
         app.MapPost("/api/chat", HandleAsync)
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(300000));
+    }
+
+    private static async Task<IResult> Transcribe(HttpRequest request, LanguageService service, string language, CancellationToken ct)
+    {
+        var format = request.ContentType switch
+        {
+            "audio/webm" => "webm",
+            "audio/mp4" => "mp4",
+            "audio/ogg" => "ogg",
+            _ => null
+        };
+        if (format == null || !ChatLanguages.Valid(language) || request.ContentLength is not (> 0 and <= ChatLanguages.MaxAudioBytes))
+        {
+            return Results.BadRequest();
+        }
+        if (!service.Enabled)
+        {
+            return Results.StatusCode(503);
+        }
+        using var audio = new MemoryStream();
+        await request.Body.CopyToAsync(audio, ct);
+        audio.Position = 0;
+        return Results.Ok(await service.Transcribe(audio, format, language, ct));
+    }
+
+    private static async Task<IResult> Speak(SpeechRequest request, LanguageService service, CancellationToken ct)
+    {
+        if (!request.IsValid())
+        {
+            return Results.BadRequest();
+        }
+        if (!service.Enabled)
+        {
+            return Results.StatusCode(503);
+        }
+        return Results.File(await service.Speak(SpeechRequest.FromReply(request.Text, request.Language), ct), "audio/mpeg");
     }
 
     private static async Task<IResult> HandleAsync(ChatRequest question, SpendingChat chat, Ledger ledger,
@@ -38,10 +101,23 @@ internal static class ChatEndpoints
             receipt = new(bill.Merchant, bill.BillDate, bill.TotalMinor, bill.Category, bill.Stage == BillStage.Completed);
         }
         var tools = new SpendingTools(new LedgerReader(db, ledger.Id), DateOnly.FromDateTime(DateTime.Today), receipt);
-        return Results.Ok(chat.Reply(question, tools, ct));
+        try
+        {
+            var result = await chat.Localized(question, tools, ct);
+            context.Response.Headers.ContentLanguage = result.Language;
+            return Results.Ok(result.Stream);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+        {
+            return Results.StatusCode(429);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or System.Text.Json.JsonException)
+        {
+            return Results.StatusCode(502);
+        }
     }
 
-    private sealed class LedgerReader(RupiqDbContext db, Guid userId) : ISpendingReader
+    internal sealed class LedgerReader(RupiqDbContext db, Guid userId) : ISpendingReader
     {
         public Task<ExpenseItem[]> ReadAsync(DateOnly from, DateOnly through, CancellationToken ct) =>
             db.Expenses.AsNoTracking()

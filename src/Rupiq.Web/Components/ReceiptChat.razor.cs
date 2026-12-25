@@ -48,6 +48,8 @@ public partial class ReceiptChat
         Reset();
         RemoveFile();
         draft = "";
+        playing = null;
+        detectedLanguage = null;
         Session.Active = thread;
         if (thread.ReceiptId is not Guid id)
         {
@@ -112,8 +114,17 @@ public partial class ReceiptChat
         catch (JSException) { /* Keep the filename when the browser cannot generate a preview. */ }
     });
 
+    private void DraftEdited()
+    {
+        if (string.IsNullOrWhiteSpace(draft))
+        {
+            detectedLanguage = null;
+        }
+    }
+
     private Task Ask(string question)
     {
+        detectedLanguage = null;
         draft = question;
         return Send();
     }
@@ -150,27 +161,35 @@ public partial class ReceiptChat
                 error = "This upload was rejected. Close the receipt to ask without it.";
                 return;
             }
+            Session.Active.WaitingLanguage = detectedLanguage ?? chatLanguage;
+            detectedLanguage = null;
             Session.Active.WaitingQuestion = question;
             draft = "";
             return;
         }
-        await Answer(question);
+        await Answer(question, detectedLanguage ?? chatLanguage);
     });
 
-    private async Task Answer(string question)
+    private async Task Answer(string question, string code)
     {
         draft = "";
         pending = question;
         try
         {
-            await StreamReply();
+            await StreamReply(code);
             if (string.IsNullOrWhiteSpace(partialReply))
             {
                 throw new IOException();
             }
 
             lifetime.Token.ThrowIfCancellationRequested();
-            Session.Record(question, partialReply);
+            Session.Record(question, partialReply, replyLanguage);
+            detectedLanguage = null;
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+        {
+            error = "AI usage limit reached. Try later or use basic English spending questions.";
+            draft = question;
         }
         catch (Exception ex) when (ex is IOException or HttpRequestException or JsonException or OperationCanceledException)
         {
@@ -199,21 +218,22 @@ public partial class ReceiptChat
         }
 
         Session.Active.WaitingQuestion = "";
-        await Answer(question);
+        await Answer(question, Session.Active.WaitingLanguage);
     }
 
-    private async Task StreamReply()
+    private async Task StreamReply(string code)
     {
         var turns = Session.Active.Turns.TakeLast(6)
             .Where(t => t.Question.Length <= 2000 && t.Answer.Length <= 4000).ToArray();
         using var request = new HttpRequestMessage(HttpMethod.Post, "api/chat")
         {
-            Content = JsonContent.Create(new ChatRequest(pending, turns, current?.Id))
+            Content = JsonContent.Create(new ChatRequest(pending, turns, current?.Id, code))
         };
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(90));
         using var response = await api.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
         response.EnsureSuccessStatusCode();
+        replyLanguage = response.Content.Headers.ContentLanguage.FirstOrDefault() ?? "en-IN";
         await foreach (var chunk in response.Content.ReadFromJsonAsAsyncEnumerable<string>(cancellationToken: timeout.Token))
         {
             partialReply += chunk;
@@ -225,6 +245,14 @@ public partial class ReceiptChat
     {
         api = Clients.CreateClient("api");
         api.DefaultRequestHeaders.Add("X-Rupiq-Client", "Blazor");
+        try
+        {
+            voiceEnabled = await api.GetFromJsonAsync<bool>("api/chat/voice/enabled", lifetime.Token);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        {
+            voiceEnabled = false;
+        }
         await Refresh();
         await SwitchChat(Session.Active);
     }
@@ -237,6 +265,12 @@ public partial class ReceiptChat
         }
 
         await JS.InvokeVoidAsync("rupiqChat.bind", root);
+        var preference = await JS.InvokeAsync<string?>("rupiqVoice.preference");
+        if (voiceEnabled && preference != null && ChatLanguages.Valid(preference))
+        {
+            chatLanguage = preference;
+            StateHasChanged();
+        }
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
         try
         {

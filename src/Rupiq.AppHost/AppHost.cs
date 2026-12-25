@@ -33,6 +33,8 @@ var api = builder.AddDotnetProject("api", "../Rupiq.Api/Rupiq.Api.csproj")
     .WithHttpHealthCheck("/health");
 
 builder.AddDotnetProject("web", "../Rupiq.Web/Rupiq.Web.csproj")
+    .WithEnvironment("SeedSampleData", sample)
+    .WithEnvironment("VoiceApi", api.GetEndpoint("https"))
     .WithReference(api).WaitFor(api)
     .WithHttpHealthCheck("/health");
 

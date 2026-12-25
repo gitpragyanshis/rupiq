@@ -171,3 +171,5 @@ form { gap: 16px; }
     .ledger input { width: 100%; }
     form input, form select { font-size: 16px; }
 }
+
+.demo-notice { background: #f0edff; color: #41358b; padding: 10px 14px; border-radius: 10px; margin: 0 0 16px; font-size: 14px; }

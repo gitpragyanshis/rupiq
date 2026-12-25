@@ -1,0 +1,41 @@
+.launch { color: var(--accent); background: #eeebff; min-height: 44px; border-color: #d6cffc; }
+svg { width: 20px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-width: 2; }
+dialog { color: #252336; border: 0; width: min(460px, 96vw); max-width: 100vw; max-height: 96dvh; padding: 0; border-radius: 24px; background: linear-gradient(#f3f0ff, white 70%); }
+dialog::backdrop { background: #16142b99; backdrop-filter: blur(6px); }
+.call { min-height: min(680px, 94dvh); padding: 18px 24px 24px; display: flex; flex-direction: column; gap: 14px; }
+.top, .controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.top { font-size: 18px; }
+.top span { color: var(--accent); }
+.top button { border: none; background: transparent; font-size: 26px; min-width: 44px; }
+.stage { flex: 1; display: grid; justify-items: center; align-content: center; text-align: center; gap: 10px; }
+.orb { width: clamp(88px, 22dvh, 178px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; color: white; margin: 20px 0 24px; background: radial-gradient(circle at 28% 20%, #b3b2ff, #7558ec 45%, #4421a8 82%); box-shadow: 0 0 0 12px #846cf411, 0 0 0 24px #846cf410, inset 0 -8px 22px #5549cc; transition: transform .1s; transform: scale(var(--level, 1)); }
+.orb svg { width: 48%; stroke-width: 5; }
+[data-state=thinking] .orb { animation: breathe 1.3s ease-in-out infinite alternate; }
+[data-state=speaking] .orb { background: radial-gradient(circle at 25% 18%, #68e1dc, #227cab 55%, #4530ad); animation: breathe .6s ease-in-out infinite alternate; }
+[data-state=muted] .orb { filter: grayscale(1); }
+@keyframes breathe { to { transform: scale(.89); } }
+@media(prefers-reduced-motion:reduce) { dialog .stage .orb { animation: none; transform: none; } }
+.stage h2 { font-size: 24px; }
+.stage p, [data-log] { white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; max-height: 16dvh; width: 100%; }
+.stage p { color: #57516d; margin: 0; font-size: 16px; }
+details { border-block: 1px solid #e3e0ef; color: #534a73; }
+summary { padding: 13px 0; cursor: pointer; font-weight: 600; }
+[data-log] { line-height: 1.6; }
+[data-setup] p { color: #635e76; font-size: 13px; }
+dialog button, dialog select { border-radius: 24px; min-height: 48px; font-size: 16px; }
+[data-setup] button, select { width: 100%; }
+.controls button { flex: 1; padding: 6px; font-size: 14px; }
+.controls [data-end] { background: #b52643; color: white; border: none; }
+[hidden] { display: none; }
+@media(max-width: 560px) {
+    dialog { margin: 0; width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+    .call { padding: max(10px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom)); min-height: 100%; gap: 8px; }
+    .controls { position: sticky; bottom: 0; background: white; padding-block: 6px; }
+}
+
+@media(max-height: 620px) {
+    .orb { width: 80px; margin: 10px 0 16px; }
+    .stage { gap: 6px; }
+    .stage h2 { font-size: 20px; }
+    [data-setup] p { margin: 8px 0; }
+}

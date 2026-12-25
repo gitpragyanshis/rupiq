@@ -1,0 +1,52 @@
+namespace Rupiq.Contracts;
+
+public sealed record Transcript(string Text, string Language);
+public sealed record SpeechRequest(string Text, string Language)
+{
+    // A financial reply can include a visual date/count footer after the spoken answer.
+    private const string DetailSeparator = "\n\n📅 ";
+    public static string WithDetails(string answer, string details) => answer + DetailSeparator + details;
+    public static SpeechRequest FromReply(string reply, string language)
+    {
+        var split = reply.LastIndexOf(DetailSeparator, StringComparison.Ordinal);
+        return new(split < 0 ? reply : reply[..split], language);
+    }
+
+    public bool IsValid() => Text is { Length: > 0 and <= 2500 } && !string.IsNullOrWhiteSpace(Text)
+        && ChatLanguages.CanSpeak(Language);
+}
+
+public static class ChatLanguages
+{
+    public const int MaxAudioBytes = 2 * 1024 * 1024;
+    public static readonly IReadOnlyDictionary<string, string> All = new Dictionary<string, string>
+    {
+        ["as-IN"] = "Assamese",
+        ["bn-IN"] = "Bengali",
+        ["brx-IN"] = "Bodo",
+        ["doi-IN"] = "Dogri",
+        ["en-IN"] = "English",
+        ["gu-IN"] = "Gujarati",
+        ["hi-IN"] = "Hindi",
+        ["kn-IN"] = "Kannada",
+        ["ks-IN"] = "Kashmiri",
+        ["kok-IN"] = "Konkani",
+        ["mai-IN"] = "Maithili",
+        ["ml-IN"] = "Malayalam",
+        ["mni-IN"] = "Manipuri",
+        ["mr-IN"] = "Marathi",
+        ["ne-IN"] = "Nepali",
+        ["od-IN"] = "Odia",
+        ["pa-IN"] = "Punjabi",
+        ["sa-IN"] = "Sanskrit",
+        ["sat-IN"] = "Santali",
+        ["sd-IN"] = "Sindhi",
+        ["ta-IN"] = "Tamil",
+        ["te-IN"] = "Telugu",
+        ["ur-IN"] = "Urdu"
+    };
+
+    public static bool Valid(string? code) => code == "auto" || code != null && All.ContainsKey(code);
+    public static bool CanSpeak(string code) => code is "bn-IN" or "en-IN" or "gu-IN" or "hi-IN"
+        or "kn-IN" or "ml-IN" or "mr-IN" or "od-IN" or "pa-IN" or "ta-IN" or "te-IN";
+}

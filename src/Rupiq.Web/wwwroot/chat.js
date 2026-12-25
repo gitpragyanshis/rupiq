@@ -42,3 +42,111 @@ window.rupiqChat = {
         log.scrollTop = log.scrollHeight;
     }
 };
+
+// A recording belongs to one mounted composer. Never keep listening after navigation.
+window.rupiqVoice = {
+    preference() {
+        try {
+            return localStorage.getItem("rupiq.language");
+        } catch {
+            return null;
+        }
+    },
+    remember(code) {
+        try {
+            localStorage.setItem("rupiq.language", code);
+        } catch {
+            // Storage can be disabled in private browsing.
+        }
+    },
+    async start(root) {
+        const type = ["audio/webm", "audio/mp4", "audio/ogg"].find(t => MediaRecorder.isTypeSupported(t));
+        if (!type) {
+            throw new Error("No compatible audio encoder");
+        }
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const release = () => stream.getTracks().forEach(track => track.stop());
+        try {
+            if (!root.isConnected) {
+                throw new Error("Composer closed");
+            }
+            const recorder = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 64000 });
+            const parts = [];
+            recorder.ondataavailable = event => parts.push(event.data);
+            const stop = () => {
+                if (recorder.state !== "inactive") {
+                    recorder.stop();
+                }
+                release();
+            };
+            const cancel = () => {
+                root.discardVoice = true;
+                stop();
+            };
+            const observer = new MutationObserver(() => {
+                if (!root.isConnected) {
+                    cancel();
+                }
+            });
+            root.discardVoice = false;
+            root.stopVoice = stop;
+            root.audioReady = new Promise(resolve => {
+                recorder.onerror = cancel;
+                recorder.onstop = () => {
+                    clearTimeout(timer);
+                    observer.disconnect();
+                    window.removeEventListener("pagehide", cancel);
+                    release();
+                    resolve();
+                };
+            });
+            recorder.start();
+            const timer = setTimeout(stop, 28000);
+            observer.observe(document.body, { childList: true, subtree: true });
+            window.addEventListener("pagehide", cancel);
+            root.voiceBlob = () => new Blob(parts, { type });
+            return type;
+        } catch (error) {
+            release();
+            throw error;
+        }
+    },
+    stop(root, discard) {
+        root.discardVoice = discard;
+        root.stopVoice?.();
+    },
+    async read(root) {
+        await root.audioReady;
+        const blob = root.voiceBlob();
+        delete root.voiceBlob;
+        delete root.stopVoice;
+        delete root.audioReady;
+        if (root.discardVoice || !blob.size) {
+            return false;
+        }
+        root.pendingAudio = blob;
+        return true;
+    },
+    takeAudio(root) {
+        const blob = root.pendingAudio;
+        delete root.pendingAudio;
+        return blob;
+    },
+    async play(player, stream) {
+        const blob = new Blob([await stream.arrayBuffer()], { type: "audio/mpeg" });
+        if (!player.isConnected) {
+            return;
+        }
+        const url = URL.createObjectURL(blob);
+        player.src = url;
+        const observer = new MutationObserver(() => {
+            if (!player.isConnected || player.src !== url) {
+                URL.revokeObjectURL(url);
+                observer.disconnect();
+            }
+        });
+        observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+        // Mobile browsers may require another tap on the native controls.
+        await player.play().catch(() => {});
+    }
+};

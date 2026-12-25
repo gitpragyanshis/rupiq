@@ -183,4 +183,39 @@ public class SpendingChatTests
             History = Enumerable.Repeat(Request.History[0], 7).ToArray()
         }).IsValid());
     }
+
+    [Fact]
+    public async Task OdiaCoachingUsesOriginalQuestionAndLocalSpeechInstructions()
+    {
+        var handler = new FakeProvider();
+        using var client = Client(handler);
+        var tools = Tools;
+        var chat = new SpendingChat(client);
+        await chat.Localized(new("Hi", [], Language: "od-IN"), tools, default);
+        await chat.Reply(Request, tools, default, "କେମିତି ସଞ୍ଚୟ କରିବି?").ToListAsync();
+        var messages = handler.Bodies.Last().GetProperty("messages");
+        var system = messages[0].GetProperty("content").GetString();
+        Assert.Contains("everyday Odia", system);
+        Assert.Contains("No figures", system);
+        var data = JsonSerializer.Deserialize<JsonElement>(messages[1].GetProperty("content").GetString()!);
+        Assert.Equal("କେମିତି ସଞ୍ଚୟ କରିବି?", data.GetProperty("Question").GetString());
+    }
+
+    [Fact]
+    public async Task FirstRomanizedOdiaTurnRoutesOriginalTextAndReturnsOdia()
+    {
+        const string question = "Mun ehi masare kete kharchha karichhi?";
+        var handler = new FakeProvider("spending", """
+            {"view":"total","start":"2026-12-01","end":"2026-12-24","category":"","merchant":"","limit":10}
+            """);
+        using var client = Client(handler);
+        var reply = await new SpendingChat(client).Localized(new(question, [], Language: "od-IN"), Tools, default);
+        Assert.Equal("od-IN", reply.Language);
+        var answer = Assert.Single(await reply.Stream.ToListAsync());
+        Assert.Contains("ଏ ମାସରେ", answer);
+        Assert.Contains("₹99.99", answer);
+        var messages = Assert.Single(handler.Bodies).GetProperty("messages");
+        Assert.Contains("Romanized Odia", messages[0].GetProperty("content").GetString());
+        Assert.Equal(question, messages[1].GetProperty("content").GetString());
+    }
 }

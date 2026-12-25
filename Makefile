@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help run demo build test format migration doctor setup
+.PHONY: help run demo share build test format migration doctor setup
 
 help:
 	@echo "  make              Show all available commands"
@@ -10,6 +10,10 @@ run: doctor ## Start with personal data
 
 demo: doctor ## Start with sample data
 	SeedSampleData=true aspire run
+
+share: ## Share the running demo over a temporary Cloudflare Tunnel
+	@command -v python3 >/dev/null || { echo "Install Python 3 to share the demo."; exit 1; }
+	@python3 scripts/share.py
 
 build: ## Build the solution
 	dotnet build

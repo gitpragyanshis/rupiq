@@ -5,7 +5,7 @@ using Microsoft.Extensions.AI;
 namespace Rupiq.AI.Workflows;
 
 // Sarvam's V2 endpoint selects one function. The model never writes the financial result.
-internal sealed class SarvamToolClient(HttpClient http) : IChatClient
+internal sealed class SarvamToolClient(HttpClient http, string toolModel) : IChatClient
 {
     public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
         CancellationToken cancellationToken = default)
@@ -13,7 +13,7 @@ internal sealed class SarvamToolClient(HttpClient http) : IChatClient
         var functions = options!.Tools!.OfType<AIFunction>().ToArray();
         var payload = new
         {
-            model = "sarvam-105b",
+            model = toolModel,
             messages = messages.Select(m => new { role = m.Role.Value, content = m.Text }),
             tools = functions.Select(f => new
             {

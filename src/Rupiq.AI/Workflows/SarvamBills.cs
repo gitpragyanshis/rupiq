@@ -10,9 +10,10 @@ public sealed class SarvamBills : IBillIngestionWorkflow
 {
     public static Uri Endpoint { get; } = new("https://api.sarvam.ai/");
     private readonly HttpClient http;
+    private readonly SarvamSettings settings;
     private readonly ConfidenceThresholds thresholds;
 
-    public SarvamBills(HttpClient http, ConfidenceThresholds thresholds)
+    public SarvamBills(HttpClient http, ConfidenceThresholds thresholds, SarvamSettings? configuration = null)
     {
         if (http.BaseAddress != Endpoint)
         {
@@ -20,6 +21,7 @@ public sealed class SarvamBills : IBillIngestionWorkflow
         }
 
         this.http = http;
+        settings = configuration ?? SarvamSettings.Default;
         this.thresholds = thresholds;
     }
 
@@ -29,7 +31,7 @@ public sealed class SarvamBills : IBillIngestionWorkflow
     {
         var request = new
         {
-            model = "sarvam-prism",
+            model = settings.Models.Categorization,
             state = JsonSerializer.Serialize(new
             {
                 merchant,

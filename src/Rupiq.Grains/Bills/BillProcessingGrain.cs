@@ -54,6 +54,8 @@ public sealed class BillProcessingGrain(IDbContextFactory<RupiqDbContext> factor
                 {
                     HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden }
                         => "Rupiq AI couldn’t connect to the scanning service. Try again later or enter the details manually.",
+                    HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests }
+                        => "Scan limit reached. Try later or enter the expense manually.",
                     HttpRequestException { StatusCode: System.Net.HttpStatusCode.PaymentRequired }
                         => "Rupiq AI has run out of scan credits. You can still enter the details manually.",
                     _ => "I couldn't finish reading this bill. Retry or enter the details yourself."

@@ -18,7 +18,8 @@ internal static class SpendingShortcuts
         var text = Normalize(request.Question);
         if (text is "hello" or "hi" or "hey")
         {
-            return "Hi! Ask me about your spending or send a receipt to review.";
+            return tools.Style is { } style ? tools.Say(style.Greeting) :
+                "Hi! Ask me about your spending or send a receipt to review.";
         }
 
         if (tools.HasReceipt && text is "show receipt" or "show this receipt" or "what is on this receipt")

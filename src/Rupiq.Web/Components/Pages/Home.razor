@@ -32,6 +32,10 @@
         }
     </nav>
     <main>
+        @if (sample)
+        {
+            <p class="demo-notice">Shared demo · Use sample data only. Other visitors can see saved expenses and receipts.</p>
+        }
         @if (section == "Chat")
         {
             <ReceiptChat @key="reviewKey" Sample="sample" Categories="Categories" Today="today" Saved="ReceiptSaved" />

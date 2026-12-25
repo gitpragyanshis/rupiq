@@ -8,6 +8,10 @@
 
 <div class="bar">
     <h1>Chat</h1>
+    @if (voiceEnabled)
+    {
+        <VoiceCall Disabled="@busy" />
+    }
     <button disabled="@busy" @onclick="NewChat"><Glyph Name="Add" />New chat</button>
 </div>
 <div class="receipt-layout">
@@ -23,8 +27,23 @@
             }
             @foreach (var turn in Session.Active.Turns)
             {
-                <div class="bubble mine" aria-label="You">@turn.Question</div>
-                <div class="bubble" aria-label="Rupiq">@turn.Answer</div>
+                <div class="bubble mine" dir="auto" aria-label="You">@turn.Question</div>
+                <div class="bubble" lang="@turn.Language" dir="auto" aria-label="Rupiq">@turn.Answer</div>
+                @if (voiceEnabled && ChatLanguages.CanSpeak(turn.Language) && turn.Answer.Length <= 2500)
+                {
+                    @if (ReferenceEquals(playing, turn))
+                    {
+                        <audio @key="turn" @ref="player" controls aria-label="Spoken reply"></audio>
+                    }
+                    else
+                    {
+                        <button class="listen" disabled="@busy" @onclick="() => Listen(turn)">▶ Listen</button>
+                    }
+                }
+                else if (voiceEnabled)
+                {
+                    <small>Text-only reply</small>
+                }
             }
             @if (Session.Active.WaitingQuestion.Length > 0)
             {
@@ -157,7 +176,42 @@
             </div>
             <p class="privacy">Rupiq AI may send uploads to an external service for automatic scanning and categorization. Charges may apply.</p>
             }
-            <textarea aria-label="Message Rupiq" rows="2" placeholder="Ask Rupiq about your spending…" maxlength="2000"
+            @if (voiceEnabled)
+            {
+                <div class="speech-row">
+                    <select aria-label="Chat language" @bind="chatLanguage" @bind:after="SetLanguage" disabled="@busy">
+                        <option value="auto">Auto-detect</option>
+                        @foreach (var entry in ChatLanguages.All)
+                        {
+                            <option value="@entry.Key">@entry.Value</option>
+                        }
+                    </select>
+                    @if (!recording)
+                    {
+                        <button class="mic" disabled="@(busy || Session.Active.WaitingQuestion.Length > 0)" @onclick="RecordVoice" aria-label="Record question">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <rect x="9" y="2" width="6" height="13" rx="3" />
+                                <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" />
+                            </svg> Speak
+                        </button>
+                    }
+                    else
+                    {
+                        <button class="stop" @onclick="() => StopVoice(false)">■ Stop</button>
+                        <button @onclick="() => StopVoice(true)">Cancel</button>
+                    }
+                </div>
+                <small role="status">@voiceStatus</small>
+                @if (detectedLanguage is not null)
+                {
+                    <small>@ChatLanguages.All[detectedLanguage] · Review the transcript before sending.</small>
+                }
+                @if (chatLanguage != "auto" && !ChatLanguages.CanSpeak(chatLanguage))
+                {
+                    <small>Voice input available · Replies in text only</small>
+                }
+            }
+            <textarea dir="auto" aria-label="Message Rupiq" @bind:after="DraftEdited" rows="2" placeholder="Ask Rupiq about your spending…" maxlength="2000"
                 disabled="@(busy || Session.Active.WaitingQuestion.Length > 0)" @bind="draft" @bind:event="oninput"></textarea>
             <div class="tools" @key="picker">
                 <span class="pick" title="Attach receipt">
@@ -174,7 +228,7 @@
             </div>
         </div>
         <small>Drop or paste one receipt · JPG, PNG or PDF · 5 pages · 10 MB max</small>
-        <small>Rupiq AI may share your question, recent messages and spending categories with an external AI service. Check answers before acting.</small>
+        <small>Rupiq AI may send questions, recent messages and categories to an external service. Speak sends audio for transcription. Listen sends the reply, including financial details, for speech. Charges may apply. Check answers before acting.</small>
     </article>
     <article class="history">
         <h2>Recent chats</h2>

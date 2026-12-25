@@ -29,6 +29,9 @@ var thresholds = builder.Configuration.GetSection("Sarvam:ConfidenceThresholds")
     .Get<ConfidenceThresholds>() ?? new ConfidenceThresholds();
 thresholds.Validate();
 builder.Services.AddSingleton(thresholds);
+builder.Services.AddSingleton(new SarvamSettings(
+    builder.Configuration.GetSection("Sarvam:Models").Get<SarvamModels>(o => o.ErrorOnUnknownConfiguration = true),
+    builder.Configuration.GetSection("Sarvam:Voices").Get<Dictionary<string, string>>()));
 
 var sarvam = builder.Services.AddHttpClient("Sarvam", http =>
 {
@@ -43,7 +46,16 @@ var sarvam = builder.Services.AddHttpClient("Sarvam", http =>
     // Document AI may return compressed JSON even without an Accept-Encoding header.
     AutomaticDecompression = System.Net.DecompressionMethods.All
 });
+if (builder.Configuration.GetValue<bool>("SeedSampleData"))
+{
+    var limits = builder.Configuration.GetSection("Sarvam:DemoLimits").Get<DemoLimits>() ?? new DemoLimits();
+    builder.Services.AddSingleton(limits);
+    builder.Services.AddSingleton<DemoBudget>();
+    builder.Services.AddTransient<DemoUsageHandler>();
+    sarvam.AddHttpMessageHandler<DemoUsageHandler>();
+}
 sarvam.AddTypedClient<SpendingChat>();
+sarvam.AddTypedClient<LanguageService>();
 sarvam.AddTypedClient<IBillIngestionWorkflow, SarvamBills>();
 if (builder.Configuration.GetValue<bool>("Sarvam:EnableClefPreScan"))
 {
@@ -69,5 +81,7 @@ if (app.Services.GetRequiredService<Ledger>().Sample)
     });
 }
 
+app.UseWebSockets();
 app.MapChat();
+app.MapLiveVoice();
 app.Run();

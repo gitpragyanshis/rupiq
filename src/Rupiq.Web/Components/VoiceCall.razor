@@ -1,0 +1,49 @@
+@using Rupiq.Contracts
+
+<rupiq-call data-worklet="@Assets["voice-capture.js"]">
+    <button class="launch" disabled="@Disabled" aria-haspopup="dialog" data-open>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m5-9v14m5-17v20m5-16v12m5-8v4" /></svg>
+        Voice
+    </button>
+    <dialog aria-label="Voice conversation with Rupiq">
+        <div class="call">
+            <div class="top">
+                <strong>Rupiq <span>Voice</span></strong>
+                <button aria-label="Close voice mode" data-close>×</button>
+            </div>
+            <div class="stage">
+                <div class="orb" aria-hidden="true">
+                    <svg viewBox="0 0 80 60">
+                        <path d="M10 25v10m12-19v28M34 5v50M46 12v36M58 18v24m12-17v10" />
+                    </svg>
+                </div>
+                <h2 role="status">Talk to Rupiq</h2>
+                <p data-caption dir="auto">Try “How much did I spend this month?”</p>
+            </div>
+            <details>
+                <summary>Transcript</summary>
+                <div data-log role="log" aria-label="Voice transcript"></div>
+            </details>
+            <div data-setup>
+                <select aria-label="Conversation language">
+                    <option value="auto">Auto-detect language</option>
+                    @foreach (var entry in ChatLanguages.All.Where(pair => ChatLanguages.CanSpeak(pair.Key)))
+                    {
+                        <option value="@entry.Key">@entry.Value</option>
+                    }
+                </select>
+                <p>Questions are sent automatically. An external AI service processes speech and reads replies aloud, including financial details. Charges may apply.</p>
+                <button class="primary" data-start>Start conversation</button>
+            </div>
+            <div class="controls" hidden>
+                <button data-mute aria-pressed="false">Mute</button>
+                <button data-skip>Interrupt</button>
+                <button data-end>End call</button>
+            </div>
+        </div>
+    </dialog>
+</rupiq-call>
+
+@code {
+    [Parameter] public bool Disabled { get; set; }
+}

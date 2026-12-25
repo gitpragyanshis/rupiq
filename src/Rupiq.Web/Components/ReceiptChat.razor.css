@@ -84,3 +84,18 @@ button:disabled { opacity: .55; cursor: default; }
 .chat-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .history > button { grid-template-columns: minmax(0,1fr); }
 .history .bar { margin-top: 24px; }
+
+.speech-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; }
+.speech-row select { flex: 1 1 115px; max-width: 190px; border: 1px solid #d3d2dc; border-radius: 12px; padding: 0 8px; }
+.thread .speech-row button, .thread .listen { margin: 0; color: var(--accent); border-radius: 24px; background: #f1efff; border: 0; padding: 0 12px; }
+.thread .speech-row .stop { color: #a51e31; background: #ffedf0; }
+.composer small:not(:empty) { display: block; color: var(--muted); margin: 6px 0; }
+.thread audio { display: block; width: min(100%, 320px); }
+@media (max-width: 480px) {
+    .speech-row select:disabled { max-width: none; flex-basis: 100%; }
+    .tools { flex-wrap: wrap; }
+    .thread .send { padding-inline: 12px; }
+    .composer { padding: 8px; }
+    .thread .suggestions button { min-height: 44px; }
+    .welcome { padding-top: 10px; }
+}

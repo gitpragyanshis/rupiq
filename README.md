@@ -67,7 +67,7 @@ Aspire supplies the database, cache and storage connections. If port 5432 is occ
 | Command | What opens |
 | --- | --- |
 | `make run` | Your personal ledger, empty on first use |
-| `make demo` | A private guest workspace with three months of synthetic history |
+| `make demo` | A private guest workspace with optional three or six month history |
 
 > [!IMPORTANT]
 > **Demo mode is temporary and for testing only. It will be removed.** Use synthetic documents in this mode. Scanning receipts and using AI chat can consume real API credits in either mode.
@@ -83,20 +83,20 @@ Without Make, run `aspire run` after installing the prerequisites. This skips th
 
 ### 5. Verify your key
 
-For a first run, use `make demo`. In the web app, open **Chat**, ask “How much did I spend on groceries last month?”, then tap **Listen** on the reply. Check usage in your Sarvam dashboard. A simple monthly total can run locally even when the key is missing.
+For a first run, use `make demo`. Generate history on **Overview**, open **Chat**, ask “How much did I spend on groceries last month?”, then tap **Listen** on the reply. Check usage in your Sarvam dashboard. A simple monthly total can run locally even when the key is missing.
 
 If **Listen** or **Voice** is missing, check that the key is in `src/Rupiq.Api/appsettings.json` under `Sarvam` and restart the stack. If AI requests fail, check your account’s API access and remaining credits. The [model and voice settings](#models-and-language-specific-voices) are optional.
 
 ## Try the demo
 
-Open the shared demo link and look for **Guest demo**. Each guest gets a separate workspace with itemized expenses for this month and the previous two months. Use sample data only. If you're running Rupiq locally, [complete setup](#run-locally), run `make demo` and open **web** in the Aspire dashboard.
+Open the shared demo link and look for **Guest demo**. Each guest starts with an empty workspace. Use sample data only. If you're running Rupiq locally, [complete setup](#run-locally), run `make demo` and open **web** in the Aspire dashboard.
 
 ### Reviewer walkthrough
 
-1. **Start in Chat.** Ask “What did I buy from BigBasket?” Then ask “What about the last three months?” Rupiq keeps the merchant and changes the date range. Try **Listen** or **Voice** if enabled.
-2. **Open Inbox → Scan sample emails.** The default batch contains 50 emails, including 10 financial messages. Look for regional-language receipts, a utility bill, simulated handwritten receipts and a bank statement. Check **Skipped** to see why promotions and login codes stayed out of your expenses.
+1. **Choose Generate history on Overview.** Select 3 or 6 months, set monthly spending and choose a preset or randomize the percentages. Adjust the five categories to total 100%. The current month is prorated. Clearing or replacing history preserves manual, receipt and inbox transactions. Open **Chat**. Ask “What did I buy from BigBasket?” Then ask “What about the last three months?” Rupiq keeps the merchant and changes the date range. Try **Listen** or **Voice** if enabled.
+2. **Choose Simulate email on Overview.** The default batch contains 50 emails, including 10 financial messages. Look for regional-language receipts, a utility bill, simulated handwritten receipts and a bank statement. Check **Skipped** to see why promotions and login codes stayed out of your expenses.
 3. **Follow one café payment.** In **Extracted**, compare the café receipt, UPI confirmation and bank statement entry. They describe the same purchase. Look for **Linked to existing expense** and the inbox summary showing how much was added and how many entries were linked. The payment should count once.
-4. **Check Needs review.** If a message is uncertain, inspect the original before processing it. For a receipt image, open it in chat and verify the extracted details before saving. You can also try **Sample receipts** without uploading a personal document.
+4. **Check Needs review.** If a message is uncertain, inspect the original before processing it. For a receipt image, open it in chat and verify the extracted details before saving.
 5. **Test duplicate confirmation.** Once the café payment is recorded, note its amount and date. In **Add expense**, enter the same merchant, amount and date. When **Already recorded?** appears, choose **Link** for the café purchase. Check **Transactions** to verify there is still just one expense.
 6. **Ask about the result.** Choose **Discuss in chat** from the inbox or ask “How much did I spend on dining this month?” Try a follow-up in another supported language.
 
@@ -176,7 +176,7 @@ To start the test profile directly from a POSIX shell, use `SeedSampleData=true 
 
 Install Python 3, curl and [cloudflared](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) on your PATH. On macOS, `brew install cloudflared` installs the tunnel client.
 
-1. In terminal 1, run `make demo`. Wait for **web** and **api** to become healthy in Aspire. Check that the dashboard shows **Guest demo** and review existing sample receipts and transactions.
+1. In terminal 1, run `make demo`. Wait for **web** and **api** to become healthy in Aspire. Check that the dashboard shows **Guest demo** and try **Generate history**.
 2. In terminal 2, run `make share` from the repository root. Leave both terminals open.
 3. Copy the generated `https://…trycloudflare.com` URL from terminal 2. Each launch creates a new temporary address.
 4. Press Ctrl+C in terminal 2 to stop sharing. Stop the demo separately in terminal 1 before switching to personal mode.
@@ -343,12 +343,6 @@ By default Rupiq uses only Sarvam's own models through official Sarvam APIs and 
 5. Verify the merchant, purchase date, category and INR total, especially handwritten digits. Correct any errors and confirm to create the expense. A consistent previous category for the same merchant takes precedence over the suggested category. Failed reads can be retried or entered manually.
 
 The private `receipts` container in Aspire’s persistent Azurite volume stores originals at `{profileId}/{yyyy}/{MM}/{billId}/original.{ext}`. PostgreSQL stores processing state and extracted fields in `bills`. Exact duplicate uploads reuse the same bill within a profile. Discarding a draft removes its file and row asynchronously. Documents classified as unrelated are removed and leave a rejection record. Confirmed originals remain available. Keep personal data local because anyone who can reach the API can access the active profile’s receipts.
-
-### Scan sample documents
-
-Run `make demo` and open **Sample receipts** in the header. Preview a café receipt, a utility bill and a simulated handwritten kirana slip dated across the current and previous two calendar months. **Shuffle** generates fresh dates, amounts and receipt numbers locally. The slip uses the [Caveat font](src/Rupiq.Api/Demo/Fonts/OFL.txt).
-
-Select the images to process and choose **Scan selected**. This uses the configured live receipt workflow and may consume credits. Previews are free. PostgreSQL stores extracted drafts in `bills` with source `Demo`, and the private blob container holds the originals. Confirm each result to save the linked expense in the sample ledger. Reopen unfinished drafts from **Chat → Recent receipts**. The generator is unavailable in personal mode.
 
 ### Optional pre-scan
 

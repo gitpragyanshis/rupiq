@@ -9,7 +9,7 @@ import time
 from urllib.parse import urlsplit
 
 
-def request(path, guest=None, data=None, expected=(200,)):
+def request(path, guest=None, data=None, expected=(200,), method=None):
     headers = {"X-Rupiq-Client": "Blazor", "Content-Type": "application/json"}
     if guest:
         headers["X-Rupiq-Guest"] = guest
@@ -22,7 +22,7 @@ def request(path, guest=None, data=None, expected=(200,)):
     transport = http.client.HTTPSConnection if origin.scheme == "https" else http.client.HTTPConnection
     connection = transport(origin.hostname, origin.port, timeout=15)
     try:
-        connection.request("GET" if data is None else "POST", "/api/" + path, data, headers)
+        connection.request(method or ("GET" if data is None else "POST"), "/api/" + path, data, headers)
         response = connection.getresponse()
         body = response.read()
         if response.status not in expected:
@@ -114,6 +114,16 @@ def verify(a, b):
         request(path, a, decision)
         request(path, a, decision, (409,))
         assert count(a) == previous
+    manual = request("expenses", b)["expenses"]
+    for months in (6, 3):
+        settings = dict(months=months, monthlyRupees=50000, percentages=[0, 30, 60, 10, 0])
+        request("demo/history", b, settings, (204,))
+        dashboard = request("expenses", b)
+        generated = [row for row in dashboard["expenses"] if row not in manual]
+        assert dashboard["hasHistory"] and len({row["spentOn"][:7] for row in generated}) == months
+        assert not request("expenses", a)["hasHistory"]
+    request("demo/history", b, expected=(204,), method="DELETE")
+    assert request("expenses", b)["expenses"] == manual
     request("demo/reset", a, {}, (204,))
     request("expenses", a, expected=(401,))
     assert count(b) == before + 2

@@ -20,6 +20,11 @@ internal static class SpendingShortcuts
     public static async Task<string?> Answer(ChatRequest request, SpendingTools tools, CancellationToken ct)
     {
         var text = Normalize(InboxText.NormalizeDigits(request.Question));
+        // Hindi "kal" can also mean tomorrow. Match only completed spending questions.
+        if (Regex.IsMatch(text, @"^(?:kal (?:maine|mene|humne)|(?:maine|mene|humne) kal) kitna kharch(?:a)? kiya(?: tha)?$|^(?:कल (?:मैंने|हमने)|(?:मैंने|हमने) कल) कितना खर्चा? किया(?: था)?$"))
+        {
+            text = "how much did i spend yesterday";
+        }
         var leading = Regex.Match(text, @"^(?:in )?(this month|last month|last year|this year|yesterday|today)[, ]+(.+)$");
         if (leading.Success)
         {
@@ -99,7 +104,14 @@ internal static class SpendingShortcuts
         {
             text = text[..period.Index];
         }
-        if (Regex.IsMatch(text, @"^(?:(?:and|okay|ok|so)[, ]+)?(?:on what (?:(?:did )?(?:i|we) (?:spend|spent)(?: it)?|exactly)|on what|what (?:did )?(?:i|we) (?:spend|spent)(?: it| that| my money)? on|what was (?:it|that) spent on|break (?:it|that) down|show (?:me )?(?:the |a )?breakdown|where did (?:it|that) go|where did my money go|show categories|which category contributed the most)$"))
+        // Spoken follow-ups can end before the final auxiliary verb.
+        if (Regex.IsMatch(text, @"^(?:where (?:did (?:i|we) spend (?:the )?most|was (?:the )?most (?:money )?spent|did most of my money go)|which category contributed the most|top category|sabse (?:zyada|jyada|zyaada|jada) kharch(?:a)? kaha[nm]?(?: hua(?: tha)?)?|सबसे ज़?्यादा खर्च कहाँ(?: हुआ(?: था)?)?)$"))
+        {
+            var prior = period.Success ? null : memory.Filter;
+            return await tools.Report("categories", SpendingTools.Iso(prior?.From ?? dates.From),
+                SpendingTools.Iso(prior?.Through ?? dates.Through), "", prior?.Merchant ?? "", 1, ct);
+        }
+        if (Regex.IsMatch(text, @"^(?:(?:and|okay|ok|so)[, ]+)?(?:on what (?:(?:did )?(?:i|we) (?:spend|spent)(?: it)?|exactly)|on what|what (?:did )?(?:i|we) (?:spend|spent)(?: it| that| my money)? on|what was (?:it|that) spent on|break (?:it|that) down|show (?:me )?(?:the |a )?breakdown|where did (?:it|that) go|where did my money go|show categories)$"))
         {
             var prior = period.Success ? null : memory.Filter;
             var view = prior?.Merchant.Length > 0 || prior?.Item.Length > 0 ? "items"
@@ -161,6 +173,11 @@ internal static class SpendingShortcuts
             return null;
         }
 
+        if (!period.Success && query is { View: "total", Category.Length: > 0 } &&
+            memory.Filter is { View: "categories" or "total" } previousReport)
+        {
+            dates = new(previousReport.From, previousReport.Through);
+        }
         return await tools.Report(query.View, dates.Start, dates.End,
             query.Category, query.Merchant, query.Limit, ct, query.Item);
     }
@@ -205,7 +222,7 @@ internal static class SpendingShortcuts
             "how much did i spend" or "how much i spent" or "how much have i spent" or "how much did we spend" or "how much we spent" or "total spending" => new("total"),
             "show me my recent grocery purchases" => new("recent", "Groceries"),
             "show recent purchases" or "recent transactions" => new("recent"),
-            "where did most of my money go" or "which category contributed the most" or "where did my money go" or "show categories" or "top category" => new("categories"),
+            "where did my money go" or "show categories" => new("categories"),
             "what was my most expensive purchase" or "biggest purchase" or "what was my biggest purchase" or "largest purchase" => new("largest", Limit: 1),
             _ => null
         };

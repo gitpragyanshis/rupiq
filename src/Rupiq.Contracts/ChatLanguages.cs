@@ -46,6 +46,10 @@ public static class ChatLanguages
         ["ur-IN"] = "Urdu"
     };
 
+    // A spoken language identified by Saaras takes precedence over a short Latin-script follow-up.
+    public static string VoiceLanguage(string text, string detected, string? previous) =>
+        detected is "auto" or "en-IN" ? FollowUpLanguage(text, previous) ?? detected : detected;
+
     // Short Romanized replies provide little evidence for switching Indian languages.
     public static string? FollowUpLanguage(string text, string? previous)
     {

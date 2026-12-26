@@ -155,7 +155,7 @@ public partial class ReceiptChat
         }
 
         var language = chatLanguage == "auto" && detectedLanguage != null
-            ? ChatLanguages.FollowUpLanguage(question, Session.Active.Turns.LastOrDefault()?.Language) ?? detectedLanguage
+            ? ChatLanguages.VoiceLanguage(question, detectedLanguage, Session.Active.Turns.LastOrDefault()?.Language)
             : chatLanguage;
         if (current is not null && current.Stage is not ("Completed" or "AwaitingConfirmation"))
         {

@@ -36,6 +36,29 @@ public class ChatLanguageTests
         return client;
     }
 
+    [Theory]
+    [InlineData("Kal maine kitna kharch kiya")]
+    [InlineData("कल मैंने कितना खर्च किया?")]
+    public async Task PastHindiSpendingMeansYesterday(string question)
+    {
+        var chat = new SpendingChat(Client(new Provider()));
+        var result = await chat.Localized(new(question, [], Language: "hi-IN"),
+            new(new Reader(), new(2026, 12, 25), null), default);
+        Assert.Contains("24 Dec 2026", await result.Stream.SingleAsync());
+    }
+
+    [Fact]
+    public async Task SpokenSwitchKeepsReportingWindow()
+    {
+        Assert.Equal("od-IN", ChatLanguages.VoiceLanguage("Grocery re kete kharcha hela", "od-IN", "hi-IN"));
+        var tools = new SpendingTools(new Reader(), new(2026, 12, 25), null);
+        await tools.Report("total", "2026-11-01", "2026-11-30", "", "", 10, default);
+        var hindi = await new SpendingChat(Client(new Provider())).Localized(new("Sabse zyada kharch kahan", [], Language: "hi-IN"), tools, default);
+        Assert.Contains("01 Nov 2026", await hindi.Stream.SingleAsync());
+        var answer = await new SpendingChat(Client(new Provider())).Reply(new("How much did I spend on dining?", []), tools, default).SingleAsync();
+        Assert.Contains("01 Nov 2026", answer);
+    }
+
     private sealed class Shops : ISpendingReader
     {
         public Task<ExpenseItem[]> ReadAsync(DateOnly from, DateOnly through, CancellationToken ct) =>

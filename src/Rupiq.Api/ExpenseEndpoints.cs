@@ -26,7 +26,9 @@ internal static class ExpenseEndpoints
                 .Select(e => new ExpenseItem(e.Id, e.Merchant, e.Category, e.AmountMinor, e.SpentOn, ReceiptLine.Read(e.Metadata, e.AmountMinor)))
                 .ToArrayAsync(ct);
 
-            return new ExpenseDashboard(ledger.Sample, DateOnly.FromDateTime(DateTime.Today), categories, items);
+            return new ExpenseDashboard(ledger.Sample, DateOnly.FromDateTime(DateTime.Today), categories, items,
+                ledger.Sample && await db.Expenses.AnyAsync(e => e.UserId == ledger.Id && e.CreatedBy == "history-generator" &&
+                    e.BillId == null && !db.TransactionSources.Any(s => s.ExpenseId == e.Id), ct));
         });
 
         app.MapPost("/api/expenses", async Task<IResult> (CreateExpense request, Ledger ledger, RupiqDbContext db, CancellationToken ct) =>

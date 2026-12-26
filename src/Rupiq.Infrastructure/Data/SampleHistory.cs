@@ -13,6 +13,47 @@ public static class SampleHistory
     private static int Cost(int day, int monthsAgo) => monthsAgo == 0 ? Costs[(day - 1) % Costs.Length] :
         Costs[(day * 7 + 12 - monthsAgo) % Costs.Length] + (monthsAgo == 1 ? 180 : 40);
 
+    public static IEnumerable<Expense> Generate(Guid userId, DateOnly today, HistoryRequest request)
+    {
+        if (!request.IsValid())
+        {
+            throw new ArgumentException("Invalid spending distribution.", nameof(request));
+        }
+
+        var random = Random.Shared;
+        for (int ago = 0; ago < request.Months; ago++)
+        {
+            var month = today.AddMonths(-ago);
+            int days = DateTime.DaysInMonth(month.Year, month.Month);
+            int elapsed = ago == 0 ? today.Day : days;
+            int budget = (int)Math.Round(request.MonthlyRupees * (double)elapsed / days);
+            for (int i = 0; i < Merchants.Length; i++)
+            {
+                long remaining = (long)budget * request.Percentages[i];
+                // Split each category in paise, keeping the final remainder exact.
+                int visits = Math.Clamp((int)(remaining / 90000), 1, i == 4 ? 4 : 24);
+                for (; visits > 0 && remaining > 0; visits--)
+                {
+                    long amount = visits == 1 ? remaining : remaining / visits * random.Next(65, 136) / 10000 * 100;
+                    remaining -= amount;
+                    var expense = new Expense
+                    {
+                        UserId = userId,
+                        CategoryId = i + 1,
+                        Merchant = Merchants[i],
+                        SpentOn = new DateOnly(month.Year, month.Month, random.Next(1, elapsed + 1)),
+                        AmountMinor = amount
+                    };
+                    if (amount >= 40000 && amount % 100 == 0)
+                    {
+                        Itemize(expense);
+                    }
+                    yield return expense;
+                }
+            }
+        }
+    }
+
     public static void Add(RupiqDbContext db, Guid userId, DateOnly today)
     {
         for (int monthsAgo = 2; monthsAgo >= 0; monthsAgo--)

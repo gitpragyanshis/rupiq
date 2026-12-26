@@ -15,14 +15,7 @@
 <div class="shell" inert="@(dialog != "")">
     <header>
         <b><span class="logo">₹</span> Rupiq</b>
-        @if (sample)
-        {
-            <button class="demo" title="Sample profile · Generate and scan receipts" @onclick='() => dialog = "Samples"'><Glyph Name="Bills" />Sample receipts</button>
-        }
-        else
-        {
-            <span class="demo">Personal</span>
-        }
+        <span class="demo">@(sample ? "Sample data" : "Personal")</span>
     </header>
     <nav aria-label="Finance">
         @foreach (var item in Sections)
@@ -38,7 +31,7 @@
         }
         @if (section == "Inbox")
         {
-            <Inbox Review="id => BeginReview([id])" Ask="Discuss" />
+            <Inbox Simulate="simulate" Review="id => BeginReview([id])" Ask="Discuss" />
         }
         else if (section == "Chat")
         {
@@ -71,7 +64,12 @@
                             }
                         </span>
                     }
-                    <button @onclick='() => Navigate("Inbox")'><Glyph Name="Inbox" />Try the inbox</button>
+                    <button @onclick="SimulateEmail"><Glyph Name="Inbox" />Simulate email</button>
+                    <button @onclick='() => dialog = "History"'><Glyph Name="Calendar" />Generate history</button>
+                    @if (hasHistory)
+                    {
+                        <button class="link" disabled="@saving" @onclick="ClearHistory">Clear generated history</button>
+                    }
                 </div>
             }
             <div class="panels">
@@ -165,9 +163,9 @@
         }
     </main>
 </div>
-@if (sample && dialog == "Samples")
+@if (sample && dialog == "History")
 {
-    <DemoDialog Closed='() => dialog = ""' Queued="BeginReview" />
+    <HistoryDialog Categories="Categories" Closed='() => dialog = ""' Generated="HistoryChanged" />
 }
 else if (dialog != "")
 {

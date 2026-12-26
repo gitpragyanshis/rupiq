@@ -25,7 +25,20 @@ public partial class Inbox
     bool Processing => data?.Messages.Any(m => m.Status == "Processing") == true;
     IEnumerable<InboxMessage> Messages(string tab) => data!.Messages.Where(m => tab == "All" || m.Status == tab);
 
-    protected override Task OnInitializedAsync() => Refresh();
+    protected override async Task OnInitializedAsync()
+    {
+        await Refresh();
+        if (Simulate && data is { Remaining: > 0 } && !Processing && !lifetime.IsCancellationRequested)
+        {
+            await Generate();
+        }
+    }
+
+    [Parameter]
+    public bool Simulate
+    {
+        get; set;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

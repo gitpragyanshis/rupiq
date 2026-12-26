@@ -38,11 +38,6 @@ internal static class GuestSessions
                         GuestExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
                     };
                     db.Users.Add(guest);
-                    SampleHistory.Add(db, guest.Id, DateOnly.FromDateTime(DateTime.Today));
-                    await db.SaveChangesAsync(ct);
-                }
-                else if (await SampleHistory.BackfillAsync(db, id, ct) > 0)
-                {
                     await db.SaveChangesAsync(ct);
                 }
                 await context.Response.WriteAsync(token, ct);

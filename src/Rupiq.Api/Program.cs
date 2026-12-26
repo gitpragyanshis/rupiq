@@ -1,3 +1,4 @@
+using Rupiq.Contracts;
 using Azure.Storage.Blobs;
 using Rupiq.AI.Workflows;
 using Rupiq.Contracts.Bills;
@@ -87,6 +88,35 @@ if (demo)
         context.Response.Headers.CacheControl = "no-store";
         return new DemoBatch(scanner.IsConfigured, DemoDocuments.Create(DateOnly.FromDateTime(DateTime.Today)));
     });
+    app.MapPost("/api/demo/history", async Task<IResult> (HistoryRequest request, Ledger ledger, RupiqDbContext db, CancellationToken ct) =>
+    {
+        if (!request.IsValid())
+        {
+            return Results.BadRequest();
+        }
+        await ReplaceHistory(ledger, db, request, ct);
+        return Results.NoContent();
+    });
+    app.MapDelete("/api/demo/history", async (Ledger ledger, RupiqDbContext db, CancellationToken ct) =>
+    {
+        await ReplaceHistory(ledger, db, null, ct);
+        return Results.NoContent();
+    });
+
+    static async Task ReplaceHistory(Ledger ledger, RupiqDbContext db, HistoryRequest? request, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await Ledger.LockAsync(db, ledger.Id, ct);
+        await db.SetAuditActorAsync("history-generator", ct);
+        await db.Expenses.Where(e => e.UserId == ledger.Id && e.CreatedBy == "history-generator" &&
+            e.BillId == null && !db.TransactionSources.Any(s => s.ExpenseId == e.Id)).ExecuteDeleteAsync(ct);
+        if (request != null)
+        {
+            db.Expenses.AddRange(SampleHistory.Generate(ledger.Id, DateOnly.FromDateTime(DateTime.Today), request));
+            await db.SaveChangesAsync(ct);
+        }
+        await tx.CommitAsync(ct);
+    }
 }
 
 if (!demo)

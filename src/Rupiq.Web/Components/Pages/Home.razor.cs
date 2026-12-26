@@ -76,6 +76,7 @@ public partial class Home
                 ?? throw new System.Text.Json.JsonException();
             today = dashboard.Today;
             sample = dashboard.Sample;
+            hasHistory = dashboard.HasHistory;
             Categories = dashboard.Categories;
             category = Categories[0];
             expenses = dashboard.Expenses.ToList();
@@ -149,8 +150,43 @@ public partial class Home
         return Navigate("Chat");
     }
 
+    bool simulate, hasHistory;
+
+    void SimulateEmail()
+    {
+        simulate = true;
+        section = "Inbox";
+    }
+
+    async Task HistoryChanged()
+    {
+        dialog = "";
+        await LoadAsync();
+    }
+
+    async Task ClearHistory()
+    {
+        saving = true;
+        try
+        {
+            using var client = Clients.CreateClient();
+            using var response = await client.DeleteAsync("api/demo/history");
+            response.EnsureSuccessStatusCode();
+            await HistoryChanged();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            error = "Couldn’t clear generated history. Reload to check your expenses.";
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
     async Task Navigate(string target)
     {
+        simulate = false;
         var refresh = sample && target is "Overview" or "Transactions" or "Categories";
         section = target;
         search = "";

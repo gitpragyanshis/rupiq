@@ -1,0 +1,159 @@
+@using Rupiq.Contracts
+@inject Workspace Clients
+
+<div class="overlay" @onkeydown="OnKey">
+    <section role="dialog" aria-modal="true" aria-labelledby="history-title">
+        <div class="bar">
+            <h2 id="history-title">Generate spending history</h2>
+            <button class="link" aria-label="Close" disabled="@busy" @onclick="Closed"><Glyph Name="Close" /></button>
+        </div>
+        <form @onsubmit="Generate" @onsubmit:preventDefault>
+            <small>Replaces generated expenses only. This month is prorated through today.</small>
+            <label>Duration
+                <select autofocus @bind="months">
+                    <option value="3">3 months</option>
+                    <option value="6">6 months</option>
+                </select>
+            </label>
+            <label>Monthly spending (₹)
+                <input type="number" required min="1000" max="1000000" @bind="budget" />
+            </label>
+            <label>Spending profile
+                <select @bind="profile" @bind:after="ApplyPreset">
+                    @foreach (var preset in Profiles.Keys)
+                    {
+                        <option>@preset</option>
+                    }
+                    <option>Custom</option>
+                </select>
+            </label>
+            <div class="bar">
+                <strong>Allocation · @Total%</strong>
+                <button type="button" class="link" @onclick="Randomize">Randomize</button>
+            </div>
+            <small>Sliders rebalance the other categories. Type exact percentages to adjust them individually.</small>
+            @for (int i = 0; i < shares.Length; i++)
+            {
+                int index = i;
+                <label class="allocation">
+                    @Categories[index]
+                    <input type="range" min="0" max="100" @bind="shares[index]" @bind:event="oninput" @bind:after="() => Balance(index)" />
+                    <input type="number" required min="0" max="100" aria-label="@($"{Categories[index]} percentage")" @bind="shares[index]" @bind:after="Customize" /> %
+                </label>
+            }
+            @if (Total != 100)
+            {
+                <small role="status">@(Total < 100 ? "Add" : "Remove") @Math.Abs(100 - Total) percentage points to reach 100%.</small>
+            }
+            @if (failed)
+            {
+                <p role="alert">Couldn’t generate history. Reload the dashboard and try again.</p>
+            }
+            <button class="primary" disabled="@(busy || Total != 100)">@(busy ? "Generating…" : "Generate history")</button>
+        </form>
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string[] Categories { get; set; } = [];
+    [Parameter] public EventCallback Closed { get; set; }
+    [Parameter] public EventCallback Generated { get; set; }
+
+    static readonly Dictionary<string, int[]> Profiles = new()
+    {
+        ["Balanced"] = [25, 20, 20, 15, 20],
+        ["Foodie"] = [25, 40, 10, 10, 15],
+        ["Traveller"] = [15, 20, 10, 45, 10],
+        ["Impulsive shopper"] = [15, 15, 50, 10, 10],
+        ["Disciplined saver"] = [40, 10, 5, 10, 35],
+        ["Subscription hoarder"] = [20, 15, 10, 10, 45]
+    };
+    int months = 3, budget = 50000;
+    string profile = "Balanced";
+    int[] shares = [.. Profiles["Balanced"]];
+    bool busy, failed;
+
+    long Total => shares.Sum(value => (long)value);
+
+    void Customize()
+    {
+        profile = "Custom";
+        for (int i = 0; i < shares.Length; i++)
+        {
+            shares[i] = Math.Clamp(shares[i], 0, 100);
+        }
+    }
+
+    void Balance(int index)
+    {
+        Customize();
+        int available = 100 - shares[index];
+        long weight = Total - shares[index];
+        if (weight == 0)
+        {
+            shares[(index + 1) % shares.Length] = available;
+            return;
+        }
+        long cumulative = 0;
+        int assigned = 0;
+        for (int i = 0; i < shares.Length; i++)
+        {
+            if (i == index)
+            {
+                continue;
+            }
+            cumulative += shares[i];
+            int target = (int)Math.Round(available * (double)cumulative / weight);
+            shares[i] = target - assigned;
+            assigned = target;
+        }
+    }
+
+    void ApplyPreset()
+    {
+        if (Profiles.TryGetValue(profile, out var values))
+        {
+            shares = [.. values];
+        }
+    }
+
+    void Randomize()
+    {
+        Customize();
+        Array.Clear(shares);
+        var weights = shares.Select(_ => Random.Shared.Next(1, 101)).ToArray();
+        int sum = weights.Sum();
+        for (int i = 0; i < shares.Length; i++)
+        {
+            shares[i] = weights[i] * 100 / sum;
+        }
+        shares[Array.IndexOf(weights, weights.Max())] += 100 - shares.Sum();
+    }
+
+    Task OnKey(KeyboardEventArgs e) => e.Key == "Escape" && !busy ? Closed.InvokeAsync() : Task.CompletedTask;
+
+    async Task Generate()
+    {
+        var request = new HistoryRequest(months, budget, shares);
+        if (busy || !request.IsValid())
+        {
+            return;
+        }
+        busy = true;
+        try
+        {
+            using var client = Clients.CreateClient();
+            using var response = await client.PostAsJsonAsync("api/demo/history", request);
+            response.EnsureSuccessStatusCode();
+            await Generated.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            failed = true;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

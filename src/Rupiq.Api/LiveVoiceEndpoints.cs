@@ -141,7 +141,7 @@ internal static class LiveVoiceEndpoints
         }
         var tools = new SpendingTools(new ChatEndpoints.LedgerReader(db, ledger.Id), DateOnly.FromDateTime(DateTime.Today), receipt, services.GetRequiredService<ConversationStore>().Get(ledger.Id, turn.ThreadId));
         var language = turn.Language == "auto"
-            ? ChatLanguages.FollowUpLanguage(transcript.Text, tools.ContextLanguage) ?? transcript.Language
+            ? ChatLanguages.VoiceLanguage(transcript.Text, transcript.Language, tools.ContextLanguage)
             : turn.Language;
         var result = await services.GetRequiredService<SpendingChat>().Localized(
             new(transcript.Text, turn.History, turn.ReceiptId, language, turn.ThreadId), tools, ct);

@@ -113,7 +113,7 @@
     <div class="reset">
         @if (confirmReset)
         {
-            <span>Remove this workspace and start again with sample history?</span>
+            <span>Remove this workspace and start again with an empty dashboard?</span>
             <button disabled="@busy" @onclick="Reset">Yes, reset</button>
             <button @onclick="() => confirmReset = false">Cancel</button>
         }

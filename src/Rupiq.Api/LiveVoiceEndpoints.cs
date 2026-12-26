@@ -8,7 +8,7 @@ using Rupiq.Infrastructure.Data;
 
 internal static class LiveVoiceEndpoints
 {
-    private sealed record Turn(string Language, ChatTurn[] History);
+    private sealed record Turn(string Language, ChatTurn[] History, Guid ThreadId = default, Guid? ReceiptId = null);
 
     public static void MapLiveVoice(this WebApplication app)
     {
@@ -84,13 +84,6 @@ internal static class LiveVoiceEndpoints
             await Notify(socket, "error", "Voice is unavailable. You can still use chat.", ct);
             return;
         }
-        var budget = services.GetService<DemoBudget>();
-        if (budget != null && !await budget.Reserve(0, ct))
-        {
-            await Notify(socket, "error", "Voice limit reached. Try again later.", ct);
-            return;
-        }
-
         var transcript = await Transcribe(socket, keys.Single(), turn.Language, services.GetRequiredService<SarvamSettings>(), ct);
         await Notify(socket, "question", transcript.Text, ct);
 
@@ -140,15 +133,26 @@ internal static class LiveVoiceEndpoints
         transcript = await services.GetRequiredService<LanguageService>().ResolveTranscript(transcript, turn.Language, ct);
         var db = services.GetRequiredService<RupiqDbContext>();
         var ledger = services.GetRequiredService<Ledger>();
-        var tools = new SpendingTools(new ChatEndpoints.LedgerReader(db, ledger.Id), DateOnly.FromDateTime(DateTime.Today), null);
+        var (receipt, error) = await ChatEndpoints.SelectedReceipt(db, ledger.Id, turn.ReceiptId, ct);
+        if (error != null)
+        {
+            await Notify(socket, "error", "The selected receipt is unavailable. Reopen chat to refresh it.", ct);
+            return;
+        }
+        var tools = new SpendingTools(new ChatEndpoints.LedgerReader(db, ledger.Id), DateOnly.FromDateTime(DateTime.Today), receipt, services.GetRequiredService<ConversationStore>().Get(ledger.Id, turn.ThreadId));
+        var language = turn.Language == "auto"
+            ? ChatLanguages.FollowUpLanguage(transcript.Text, tools.ContextLanguage) ?? transcript.Language
+            : turn.Language;
         var result = await services.GetRequiredService<SpendingChat>().Localized(
-            new(transcript.Text, turn.History, Language: transcript.Language), tools, ct);
+            new(transcript.Text, turn.History, turn.ReceiptId, language, turn.ThreadId), tools, ct);
         var answer = new StringBuilder();
         await foreach (var chunk in result.Stream.WithCancellation(ct))
         {
             answer.Append(chunk);
             await Notify(socket, "answer", chunk, ct);
         }
+        // Commit the transcript before playback so interrupting audio keeps the completed answer.
+        await Notify(socket, "completed", result.Language, ct);
         var speech = SpeechRequest.FromReply(answer.ToString(), result.Language);
         if (!speech.IsValid())
         {

@@ -6,6 +6,7 @@
     <PackageReference Include="Pgvector.EntityFrameworkCore" />
     <PackageReference Include="Azure.Storage.Blobs" />
     <PackageReference Include="StackExchange.Redis" />
+    <ProjectReference Include="../Rupiq.Contracts/Rupiq.Contracts.csproj" />
     <ProjectReference Include="../Rupiq.Core/Rupiq.Core.csproj" />
   </ItemGroup>
 </Project>

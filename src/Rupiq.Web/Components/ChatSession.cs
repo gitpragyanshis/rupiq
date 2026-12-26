@@ -7,6 +7,7 @@ public sealed class ChatSession
 {
     public sealed class Thread
     {
+        public Guid Id { get; } = Guid.NewGuid();
         public List<ChatTurn> Turns { get; } = [];
         public string WaitingLanguage { get; set; } = "auto";
         public string WaitingQuestion { get; set; } = "";
@@ -14,6 +15,8 @@ public sealed class ChatSession
         {
             get; set;
         }
+        public ChatTurn[] RecentTurns() => Turns.TakeLast(6)
+            .Where(t => t.Question.Length <= 2000 && t.Answer.Length <= 4000).ToArray();
         public string Title => Turns.FirstOrDefault()?.Question ?? "New chat";
     }
     public List<Thread> Threads { get; } = [];

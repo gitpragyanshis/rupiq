@@ -15,14 +15,17 @@ class RupiqCall extends HTMLElement {
         this.caption = this.querySelector("[data-caption]");
         this.log = this.querySelector("[data-log]");
         this.language = this.querySelector("select");
-        this.querySelector("[data-open]").onclick = () => {
+        this.openCall = (callback, threadId, history, receiptId) => {
             for (const audio of document.querySelectorAll("audio")) {
                 audio.pause();
             }
-            this.history = [];
+            this.callback = callback;
+            this.history = history;
+            this.threadId = threadId;
+            this.receiptId = receiptId;
             this.log.replaceChildren();
             this.querySelector("details").open = false;
-            this.status("ready", "Talk to Rupiq", "Try “How much did I spend this month?”");
+            this.status("ready", "Talk to Rupiq", history.length ? "Continue where you left off in chat." : "Try “How much did I spend this month?”");
             const preference = window.rupiqVoice.preference();
             this.language.value = [...this.language.options].some(o => o.value === preference) ? preference : "auto";
             this.dialog.showModal();
@@ -221,7 +224,7 @@ class RupiqCall extends HTMLElement {
             if (turn !== this.turn) {
                 return;
             }
-            socket.send(JSON.stringify({ language: this.language.value, history: this.history.slice(-6) }));
+            socket.send(JSON.stringify({ threadId: this.threadId, receiptId: this.receiptId, language: this.language.value, history: this.history.slice(-6) }));
             this.flush(turn);
         };
         socket.onmessage = event => {
@@ -247,12 +250,26 @@ class RupiqCall extends HTMLElement {
                 case "error":
                     this.end(text);
                     break;
+                case "completed": {
+                    if (turn.recorded) {
+                        break;
+                    }
+                    turn.recorded = true;
+                    const entry = { question: turn.question, answer: turn.answer, language: text };
+                    if (entry.question.length <= 2000 && entry.answer.length <= 4000) {
+                        this.history.push(entry);
+                    }
+                    this.log.textContent += "You · " + turn.question + "\nRupiq · " + turn.answer + "\n\n";
+                    this.log.scrollTop = this.log.scrollHeight;
+                    this.callback.invokeMethodAsync("RecordTurn", this.threadId, entry).catch(() => {
+                        this.log.textContent += "This reply could not be saved to chat.\n";
+                        this.querySelector("details").open = true;
+                    });
+                    break;
+                }
                 case "written":
                 case "done":
                     turn.done = true;
-                    this.history.push({ question: turn.question, answer: turn.answer.slice(0, 4000) });
-                    this.log.textContent += "You · " + turn.question + "\nRupiq · " + turn.answer + "\n\n";
-                    this.log.scrollTop = this.log.scrollHeight;
                     if (type === "written") {
                         this.querySelector("details").open = true;
                     }
@@ -288,3 +305,5 @@ class RupiqCall extends HTMLElement {
 }
 
 customElements.define("rupiq-call", RupiqCall);
+
+window.rupiqOpenCall = (element, ...args) => element.openCall(...args);

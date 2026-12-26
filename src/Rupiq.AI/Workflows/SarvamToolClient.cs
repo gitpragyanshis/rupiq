@@ -54,6 +54,11 @@ internal sealed class SarvamToolClient(HttpClient http, string toolModel) : ICha
 
         var args = JsonSerializer.Deserialize<Dictionary<string, object?>>(arguments.GetString()!)
             ?? throw new InvalidDataException();
+        // Only these read tools can omit a date. Never guess a comparison period.
+        if (name is "purchases" or "spending" && !args.ContainsKey("period"))
+        {
+            args["period"] = JsonSerializer.SerializeToElement("default");
+        }
         var properties = tool.JsonSchema.GetProperty("properties");
         // All exposed parameters are required scalars. Reject extra fields (including user IDs).
         if (properties.EnumerateObject().Count() != args.Count)

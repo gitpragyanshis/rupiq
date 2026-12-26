@@ -1,7 +1,7 @@
 @using Rupiq.Contracts.Bills
 @using Rupiq.Contracts
 @implements IDisposable
-@inject IHttpClientFactory Clients
+@inject Workspace Clients
 
 @inject ChatSession Session
 @inject IJSRuntime JS
@@ -10,7 +10,9 @@
     <h1>Chat</h1>
     @if (voiceEnabled)
     {
-        <VoiceCall Disabled="@busy" />
+        <VoiceCall @key="Session.Active.Id" Disabled="@busy" Thread="@Session.Active"
+                   ReceiptId="@(current?.Stage is "Completed" or "AwaitingConfirmation" ? current.Id : null)"
+                   OnTurn="@(turn => Session.Record(turn.Question, turn.Answer, turn.Language))" />
     }
     <button disabled="@busy" @onclick="NewChat"><Glyph Name="Add" />New chat</button>
 </div>
@@ -73,6 +75,10 @@
             else if (current.Stage == "Completed")
             {
                 <h2>Expense saved</h2>
+                @if (current.Notice is not null)
+                {
+                    <p>@current.Notice</p>
+                }
                 <p>@current.Merchant · @current.Category · @current.BillDate?.ToString("dd MMM yyyy")</p>
                 <b>₹@Inr.ToRupees(current.TotalMinor ?? 0).ToString("N2")</b>
                 <button class="primary" @onclick="() => Saved.InvokeAsync(current.BillDate ?? Today)">View dashboard</button>
@@ -96,6 +102,16 @@
                     <button disabled="@busy" @onclick='() => Act("discard")'>Discard</button>
                 </div>
             }
+            @if (current.Stage is "AwaitingConfirmation" or "Completed" && current.Items is { Length: > 0 })
+            {
+                <details>
+                    <summary>Receipt items (@current.Items.Length)</summary>
+                    @foreach (var line in current.Items)
+                    {
+                        <div dir="auto">@line.Name · ₹@Inr.ToRupees(line.AmountMinor).ToString("N2")</div>
+                    }
+                </details>
+            }
             @if (current.Stage == "AwaitingConfirmation")
             {
                 <form @onsubmit="Confirm" @onsubmit:preventDefault>
@@ -112,6 +128,10 @@
                         }
                     </select></label>
                     <label class="check"><input type="checkbox" required @bind="verified" /> @(Sample ? "I’ve checked this sample expense and total." : "This is my paid expense and I’ve checked the total.")</label>
+                    @if (matches.Length > 0)
+                    {
+                        <MatchReview Matches="matches" Busy="@(busy || !verified)" Decide="id => ConfirmWithDecision(id)" />
+                    }
                     <div class="actions">
                         <button class="primary" disabled="@(busy || !verified)">Confirm &amp; save</button>
                         <button type="button" disabled="@busy" @onclick='() => Act("discard")'>Discard</button>

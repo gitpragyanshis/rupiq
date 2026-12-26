@@ -17,9 +17,12 @@ internal static class DemoDocuments
         return [
             Render("Printed receipt", Day(2), "Mango Leaf Cafe", "Masala dosa", random.Next(80, 170), "Filter coffee", random.Next(25, 65)),
             Render("Utility bill", Day(1), "Blue River Power", "Electricity", random.Next(450, 1900), "Service fee", random.Next(45, 110)),
-            Render("Handwritten slip", Day(0), "Meera Kirana", "Rice", random.Next(90, 420), "Milk", random.Next(40, 90), true)
+            Handwritten(Day(0), "Meera Kirana")
         ];
     }
+
+    public static DemoDocument Handwritten(DateOnly date, string merchant) =>
+        Render("Handwritten slip", date, merchant, "Rice", Random.Shared.Next(90, 420), "Milk", Random.Shared.Next(40, 90), true);
 
     private static DemoDocument Render(string title, DateOnly day, string merchant,
         string first, int price, string second, int fee, bool handwritten = false)

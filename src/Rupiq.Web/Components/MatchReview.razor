@@ -1,0 +1,18 @@
+@using Rupiq.Contracts
+<div class="match-review" role="group" aria-label="Possible duplicate">
+    <strong>Already recorded?</strong>
+    <span>Link the matching purchase to keep your total unchanged.</span>
+    @foreach (var item in Matches)
+    {
+        <button type="button" disabled="@Busy" @onclick="() => Decide.InvokeAsync(item.Id)">
+            Link @item.Merchant · ₹@Inr.ToRupees(item.AmountMinor).ToString("N2") · @item.SpentOn.ToString("dd MMM yyyy")
+        </button>
+    }
+    <button type="button" disabled="@Busy" @onclick="() => Decide.InvokeAsync(Guid.Empty)">Save as a different purchase</button>
+</div>
+
+@code {
+    [Parameter] public ExpenseItem[] Matches { get; set; } = [];
+    [Parameter] public EventCallback<Guid> Decide { get; set; }
+    [Parameter] public bool Busy { get; set; }
+}

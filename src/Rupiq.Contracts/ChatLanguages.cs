@@ -46,6 +46,24 @@ public static class ChatLanguages
         ["ur-IN"] = "Urdu"
     };
 
+    // Short Romanized replies provide little evidence for switching Indian languages.
+    public static string? FollowUpLanguage(string text, string? previous)
+    {
+        if (previous == null || !All.ContainsKey(previous))
+        {
+            return null;
+        }
+        if (!text.Any(char.IsLetter))
+        {
+            return previous;
+        }
+        if (previous == "en-IN" || text.Any(c => char.IsLetter(c) && !char.IsAsciiLetter(c)))
+        {
+            return null;
+        }
+        return text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length <= 8 ? previous : null;
+    }
+
     public static bool Valid(string? code) => code == "auto" || code != null && All.ContainsKey(code);
     public static bool CanSpeak(string code) => code is "bn-IN" or "en-IN" or "gu-IN" or "hi-IN"
         or "kn-IN" or "ml-IN" or "mr-IN" or "od-IN" or "pa-IN" or "ta-IN" or "te-IN";

@@ -173,3 +173,17 @@ form { gap: 16px; }
 }
 
 .demo-notice { background: #f0edff; color: #41358b; padding: 10px 14px; border-radius: 10px; margin: 0 0 16px; font-size: 14px; }
+
+.insight, .match-review { background: white; padding: 14px; margin-top: 16px; border-radius: 10px; border: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.insight span { flex: 1 1 260px; }
+.match-review { display: grid; background: #fff8e8; color: #50380f; overflow-wrap: anywhere; }
+.match-review button { min-height: 44px; }
+@media(max-width: 730px) {
+    nav button { flex: 1; min-width: 0; font-size: clamp(10px, 2.85vw, 12px); }
+    .insight button { width: 100%; min-height: 44px; }
+}
+
+.receipt-lines { margin: 0 0 10px 42px; font-size: 14px; }
+.receipt-lines summary { cursor: pointer; padding: 8px 0; color: var(--muted); }
+.receipt-lines div { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; }
+.receipt-lines span { overflow-wrap: anywhere; }

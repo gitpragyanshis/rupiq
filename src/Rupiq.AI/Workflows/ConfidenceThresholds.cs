@@ -4,12 +4,14 @@ public sealed class ConfidenceThresholds
 {
     public double ClefAccept { get; init; } = 0.70;
     public double ClefReject { get; init; } = 0.95;
+    public double PrismInbox { get; init; } = 0.70;
     public double PrismCategory { get; init; } = 0.70;
 
     public void Validate()
     {
         Check(ClefAccept, nameof(ClefAccept));
         Check(ClefReject, nameof(ClefReject));
+        Check(PrismInbox, nameof(PrismInbox));
         Check(PrismCategory, nameof(PrismCategory));
     }
 

@@ -14,4 +14,4 @@ public interface IBillIngestionWorkflow
 }
 
 public sealed record ExtractedBill(string? Merchant, DateOnly? Date, long? TotalMinor,
-    string? Currency, bool NeedsReview, string DocumentType, bool Handwritten, string? Description);
+    string? Currency, bool NeedsReview, string DocumentType, bool Handwritten, string? Description, string? Reference = null, Rupiq.Contracts.ReceiptLine[]? Items = null);

@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
+    <InternalsVisibleTo Include="Rupiq.Tests" />
     <EmbeddedResource Include="Demo/Fonts/Caveat.ttf" LogicalName="Demo.Caveat.ttf" />
     <None Update="Demo/Fonts/OFL.txt" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Orleans.Persistence.AdoNet" />

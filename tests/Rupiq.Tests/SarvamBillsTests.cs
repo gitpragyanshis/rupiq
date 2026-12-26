@@ -73,12 +73,41 @@ public class SarvamBillsTests
             var form = Assert.IsType<MultipartFormDataContent>(request.Content);
             Task<string> Field(string name) => form.Single(part =>
                 part.Headers.ContentDisposition!.Name!.Trim('"') == name).ReadAsStringAsync();
+            Assert.Equal("https://api.sarvam.ai/doc-ai/v1/job/extract", request.RequestUri!.AbsoluteUri);
+            Assert.Contains("items", await Field("schema"));
+            Assert.Equal("image/jpeg", form.Single(x => x.Headers.ContentDisposition!.Name!.Trim('"') == "file").Headers.ContentType!.MediaType);
             Assert.Equal("advanced", await Field("mode"));
             Assert.Equal("hi-IN", await Field("language"));
             return """{"job_id":"receipt-1"}""";
         });
         var bill = new Bill { BlobName = "original.jpg", ContentType = "image/jpeg", Handwritten = true, Language = "hi-IN" };
         Assert.Equal("receipt-1", await new SarvamBills(http, new()).StartAsync(bill, [1], default));
+    }
+
+    [Theory]
+    [InlineData(80.50, 2)]
+    [InlineData(79, 0)]
+    [InlineData(80.501, 0)]
+    public async Task DocumentLinesRequireExactReconciliation(decimal price, int count)
+    {
+        using var http = Client(request => Task.FromResult(request.RequestUri!.AbsolutePath switch
+        {
+            "/doc-ai/v1/job/abc/status" => """{"status":"completed"}""",
+            "/doc-ai/v1/job/abc/results" => JsonSerializer.Serialize(new
+            {
+                result = new
+                {
+                    document_type = "receipt",
+                    currency = "INR",
+                    total = 530.50m,
+                    items = new[] { new { name = "ଚାଉଳ", amount = 450m }, new { name = "କ୍ଷୀର", amount = price } }
+                }
+            }),
+            _ => throw new InvalidOperationException()
+        }));
+        var bill = await new SarvamBills(http, new()).PollAsync("abc", default);
+        Assert.Equal(count, bill!.Items!.Length);
+        Assert.Equal(53050, bill.TotalMinor);
     }
 
     [Theory]

@@ -7,9 +7,8 @@ internal static class ExpenseEndpoints
 {
     public static void MapExpenses(this WebApplication app)
     {
-        var ledger = app.Services.GetRequiredService<Ledger>();
 
-        app.MapGet("/api/expenses", async (RupiqDbContext db, CancellationToken ct) =>
+        app.MapGet("/api/expenses", async (Ledger ledger, RupiqDbContext db, CancellationToken ct) =>
         {
             var categories = await db.Categories
                 .OrderBy(c => c.Id)
@@ -21,16 +20,16 @@ internal static class ExpenseEndpoints
                 .Join(db.Categories,
                     e => e.CategoryId,
                     c => c.Id,
-                    (e, c) => new { e.Id, e.Merchant, Category = c.Name, e.AmountMinor, e.SpentOn })
+                    (e, c) => new { e.Id, e.Merchant, Category = c.Name, e.AmountMinor, e.SpentOn, e.Metadata })
                 .OrderByDescending(e => e.SpentOn)
                 .ThenByDescending(e => e.Id)
-                .Select(e => new ExpenseItem(e.Id, e.Merchant, e.Category, e.AmountMinor, e.SpentOn))
+                .Select(e => new ExpenseItem(e.Id, e.Merchant, e.Category, e.AmountMinor, e.SpentOn, ReceiptLine.Read(e.Metadata, e.AmountMinor)))
                 .ToArrayAsync(ct);
 
             return new ExpenseDashboard(ledger.Sample, DateOnly.FromDateTime(DateTime.Today), categories, items);
         });
 
-        app.MapPost("/api/expenses", async Task<IResult> (CreateExpense request, RupiqDbContext db, CancellationToken ct) =>
+        app.MapPost("/api/expenses", async Task<IResult> (CreateExpense request, Ledger ledger, RupiqDbContext db, CancellationToken ct) =>
         {
             if (!request.IsValid(DateOnly.FromDateTime(DateTime.Today)))
             {
@@ -45,11 +44,17 @@ internal static class ExpenseEndpoints
 
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             await ledger.PrepareWriteAsync(db, ct);
-            var expense = request.ToExpense(ledger.Id, category.Id);
-            db.Expenses.Add(expense);
+            var source = Reconciliation.Observe(ledger.Id, request, "Manual");
+            var (expense, matches) = await Reconciliation.Apply(db, source, request.MatchId, ct);
+            if (expense is null)
+            {
+                return Results.Conflict(matches);
+            }
+            db.TransactionSources.Add(source);
+
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
-            return Results.Ok(expense.ToItem(category.Name));
+            return Results.Ok(expense);
         });
     }
 }

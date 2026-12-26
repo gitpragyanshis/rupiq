@@ -21,7 +21,18 @@ builder.Host.UseOrleans(silo => silo
 builder.Services.AddDbContextFactory<RupiqDbContext>(options =>
     options.UseNpgsql(connection, pg => pg.UseVector()));
 
-builder.Services.AddSingleton(new Ledger(builder.Configuration.GetValue<bool>("SeedSampleData")));
+var demo = builder.Configuration.GetValue<bool>("SeedSampleData");
+builder.Services.AddSingleton<ConversationStore>();
+builder.Services.AddScoped(_ => new Ledger(demo));
+if (demo)
+{
+    builder.Services.AddHostedService<GuestCleanup>();
+    var inbox = builder.Configuration.GetSection("Demo:Inbox").Get<InboxSettings>() ?? new InboxSettings();
+    inbox.Validate();
+    builder.Services.AddSingleton(inbox);
+    builder.Services.AddSingleton<IInboxSource, SimulatedInbox>();
+    builder.Services.AddHostedService<InboxWorker>();
+}
 builder.Services.AddSingleton(_ => new BlobServiceClient(builder.Configuration.GetConnectionString("bills"),
     new BlobClientOptions(BlobClientOptions.ServiceVersion.V2023_11_03)));
 builder.Services.AddSingleton<ReceiptStore>();
@@ -46,14 +57,9 @@ var sarvam = builder.Services.AddHttpClient("Sarvam", http =>
     // Document AI may return compressed JSON even without an Accept-Encoding header.
     AutomaticDecompression = System.Net.DecompressionMethods.All
 });
-if (builder.Configuration.GetValue<bool>("SeedSampleData"))
-{
-    var limits = builder.Configuration.GetSection("Sarvam:DemoLimits").Get<DemoLimits>() ?? new DemoLimits();
-    builder.Services.AddSingleton(limits);
-    builder.Services.AddSingleton<DemoBudget>();
-    builder.Services.AddTransient<DemoUsageHandler>();
-    sarvam.AddHttpMessageHandler<DemoUsageHandler>();
-}
+sarvam.AddTypedClient<InboxClassifier>();
+sarvam.AddTypedClient<StatementScanner>();
+builder.Services.AddTransient<Rupiq.Grains.Bills.IEmailProcessor, EmailProcessor>();
 sarvam.AddTypedClient<SpendingChat>();
 sarvam.AddTypedClient<LanguageService>();
 sarvam.AddTypedClient<IBillIngestionWorkflow, SarvamBills>();
@@ -72,12 +78,27 @@ var app = builder.Build();
 app.MapHealthChecks("/health");
 app.MapExpenses();
 app.MapBills();
-if (app.Services.GetRequiredService<Ledger>().Sample)
+if (demo)
 {
+    app.UseGuests();
+    app.MapInbox();
     app.MapGet("/api/demo/documents", (HttpContext context, IBillIngestionWorkflow scanner) =>
     {
         context.Response.Headers.CacheControl = "no-store";
         return new DemoBatch(scanner.IsConfigured, DemoDocuments.Create(DateOnly.FromDateTime(DateTime.Today)));
+    });
+}
+
+if (!demo)
+{
+    app.Use(async (context, next) =>
+    {
+        if (context.Request.Headers.ContainsKey("X-Rupiq-Guest"))
+        {
+            context.Response.StatusCode = 403;
+            return;
+        }
+        await next();
     });
 }
 

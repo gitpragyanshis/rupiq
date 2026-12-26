@@ -9,9 +9,9 @@ public interface ISpendingReader
     Task<ExpenseItem[]> ReadAsync(DateOnly from, DateOnly through, CancellationToken ct);
 }
 
-public sealed record ReceiptFacts(string? Merchant, DateOnly? Date, long? AmountMinor, string? Category, bool Saved);
+public sealed record ReceiptFacts(string? Merchant, DateOnly? Date, long? AmountMinor, string? Category, bool Saved, ReceiptLine[]? Items = null);
 
-public sealed class SpendingTools(ISpendingReader reader, DateOnly today, ReceiptFacts? receipt)
+public sealed partial class SpendingTools(ISpendingReader reader, DateOnly today, ReceiptFacts? receipt, SpendingContext? context = null)
 {
     private static readonly CultureInfo India = CultureInfo.GetCultureInfo("en-IN");
     public const string Clarify = "Please specify a date range and a total, category breakdown, merchant or largest purchase.";
@@ -59,13 +59,14 @@ public sealed class SpendingTools(ISpendingReader reader, DateOnly today, Receip
         }
 
         var amount = receipt.AmountMinor is long value ? Money(value) : "amount unclear";
+        var lines = string.Concat((receipt.Items ?? []).Select(x => $"\n{x.Name} · {Money(x.AmountMinor)}"));
         if (SeparateFacts)
         {
             return Heading(receipt.Saved ? "Saved receipt" : "Unverified draft",
-                $"{receipt.Merchant ?? "—"} · {amount} · {receipt.Date?.ToString("dd MMM yyyy", India) ?? "—"} · {receipt.Category ?? "—"}");
+                $"{receipt.Merchant ?? "—"} · {amount} · {receipt.Date?.ToString("dd MMM yyyy", India) ?? "—"} · {receipt.Category ?? "—"}" + lines);
         }
         return $"{(receipt.Saved ? "Saved" : "Unverified draft")} · {receipt.Merchant ?? "merchant unclear"} · {amount} · " +
-            $"{receipt.Date?.ToString("dd MMM yyyy", India) ?? "date unclear"} · {receipt.Category ?? "uncategorized"}";
+            $"{receipt.Date?.ToString("dd MMM yyyy", India) ?? "date unclear"} · {receipt.Category ?? "uncategorized"}" + lines;
     }
 
     private static bool Date(string? text, out DateOnly date) =>
@@ -90,22 +91,64 @@ public sealed class SpendingTools(ISpendingReader reader, DateOnly today, Receip
     private static string Period(DateOnly from, DateOnly through) =>
         $"{from.ToString("dd MMM yyyy", India)} – {through.ToString("dd MMM yyyy", India)}";
 
+    internal Func<string, CancellationToken, Task<string[]>>? Spellings
+    {
+        get; set;
+    }
+    private readonly Dictionary<string, string[]> alternatives = new();
+
     private async Task<ExpenseItem[]> Items(DateOnly from, DateOnly through, string category, string merchant, CancellationToken ct)
     {
         var rows = await reader.ReadAsync(from, through, ct);
-        return rows.Where(x => (string.IsNullOrWhiteSpace(category) || x.Category.Equals(category.Trim(), StringComparison.OrdinalIgnoreCase))
-            && (string.IsNullOrWhiteSpace(merchant) || x.Merchant.Contains(merchant.Trim(), StringComparison.OrdinalIgnoreCase))).ToArray();
+        var candidates = rows.Where(x => string.IsNullOrWhiteSpace(category) || x.Category.Equals(category.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (string.IsNullOrWhiteSpace(merchant) || candidates.Length == 0)
+        {
+            return candidates;
+        }
+        var matches = candidates.Where(x => Matches(x.Merchant, merchant)).ToArray();
+        if (matches.Length > 0 || Spellings == null || merchant.Length < 2)
+        {
+            return matches;
+        }
+        if (!alternatives.TryGetValue(merchant, out var aliases))
+        {
+            aliases = await Spellings(merchant, ct);
+            alternatives[merchant] = aliases;
+        }
+        var keys = aliases.Select(MerchantKey).Where(k => k.Length > 1).ToHashSet();
+        var resolved = candidates.Where(x => keys.Contains(MerchantKey(x.Merchant))).GroupBy(x => MerchantKey(x.Merchant)).Take(2).ToArray();
+        return resolved.Length == 1 ? resolved[0].ToArray() : [];
     }
 
-    public async Task<string> Report(string view, string start, string end, string category, string merchant, int limit, CancellationToken ct)
+    internal Task<string> TopResults(int limit, SpendingPeriod? period, CancellationToken ct)
+    {
+        if (Memory.Filter is not { } prior || prior.View is not ("frequent" or "merchants" or "categories" or "recurring" or "largest" or "items"))
+        {
+            return Task.FromResult(Clarify);
+        }
+        return Report(prior.View, period?.Start ?? Iso(prior.From), period?.End ?? Iso(prior.Through),
+            prior.Category, prior.Merchant, limit, ct, prior.Item);
+    }
+
+    public async Task<string> Report(string view, string start, string end, string category, string merchant, int limit, CancellationToken ct, string item = "")
     {
         if (!Range(start, end, out var from, out var through) || limit is < 1 or > 20 ||
-            category is not { Length: <= 60 } || merchant is not { Length: <= 60 })
+            item is not { Length: <= 100 } || category is not { Length: <= 60 } || merchant is not { Length: <= 60 })
         {
             return Clarify;
         }
 
+        var selection = new SpendingFilter(view, from, through, category, merchant, limit, item);
+        Memory.Filter = selection;
         var rows = await Items(from, through, category, merchant, ct);
+        if (view == "items")
+        {
+            return await Purchases(rows, selection, ct);
+        }
+        if (rows.Length == 0 && (merchant.Length > 0 || category.Length > 0))
+        {
+            return await Missing(selection, ct);
+        }
         var label = string.Join(" · ", new[] { Period(from, through), category, merchant }.Where(s => !string.IsNullOrWhiteSpace(s)));
         var style = Style;
         var when = style?.Period(from, through, today, ReplyLanguage);
@@ -119,6 +162,12 @@ public sealed class SpendingTools(ISpendingReader reader, DateOnly today, Receip
             return SeparateFacts ? Heading("No matching expenses", label) : $"No matching expenses for {label}.";
         }
 
+        if (view == "recent")
+        {
+            var recent = rows.OrderByDescending(x => x.SpentOn).ThenBy(x => x.Id).Take(limit);
+            var list = string.Join("\n", recent.Select(x => $"{x.SpentOn:dd MMM yyyy} · {x.Merchant} · {Money(x.AmountMinor)}"));
+            return Render("Recent purchases", list);
+        }
         var sum = rows.Sum(x => x.AmountMinor);
         var total = Money(sum);
         var count = rows.Length == 1 ? "purchase" : "purchases";
@@ -163,6 +212,13 @@ public sealed class SpendingTools(ISpendingReader reader, DateOnly today, Receip
             .Select(g => new { g.Key, Total = g.Sum(x => x.AmountMinor), Count = g.Count() })
             .OrderByDescending(g => view == "frequent" ? g.Count : g.Total).ThenBy(g => g.Key)
             .Take(limit).ToArray();
+        if (view == "categories" && groups.Length > 0)
+        {
+            Memory.Filter = selection with
+            {
+                LeadingCategory = groups[0].Key
+            };
+        }
         if (style != null && view is "categories" or "merchants")
         {
             var lines = groups.Select(g => $"{g.Key}, {ConversationStyle.Amount(g.Total)}.");
@@ -180,7 +236,7 @@ public sealed class SpendingTools(ISpendingReader reader, DateOnly today, Receip
     }
 
     public async Task<string> Compare(string start, string end, string otherStart, string otherEnd,
-        string category, string merchant, CancellationToken ct)
+        string category, string merchant, CancellationToken ct, string item = "")
     {
         if (!Range(start, end, out var a, out var b) || !Range(otherStart, otherEnd, out var c, out var d)
             || category is not { Length: <= 60 } || merchant is not { Length: <= 60 })
@@ -188,8 +244,13 @@ public sealed class SpendingTools(ISpendingReader reader, DateOnly today, Receip
             return Clarify;
         }
 
-        var first = (await Items(a, b, category, merchant, ct)).Sum(x => x.AmountMinor);
-        var second = (await Items(c, d, category, merchant, ct)).Sum(x => x.AmountMinor);
+        Memory.Filter = new(item == "" ? "total" : "items", c, d, category, merchant, 10, item);
+        var first = RecordedTotal(await Items(a, b, category, merchant, ct), item);
+        var second = RecordedTotal(await Items(c, d, category, merchant, ct), item);
+        if (item.Length > 0)
+        {
+            return Render("Recorded item spending by period", $"{item} · {merchant}\n{Period(a, b)} · {Money(first)}\n{Period(c, d)} · {Money(second)}\nΔ {Money(second - first)}");
+        }
         if (Style is { } style)
         {
             var earlier = style.Period(a, b, today, ReplyLanguage);

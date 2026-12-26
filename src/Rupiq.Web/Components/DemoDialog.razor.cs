@@ -6,7 +6,7 @@ namespace Rupiq.Web.Components;
 
 public partial class DemoDialog
 {
-    [Inject] private IHttpClientFactory Clients { get; set; } = default!;
+    [Inject] private Workspace Clients { get; set; } = default!;
 
     private Task OnKeyDown(KeyboardEventArgs e)
     {
@@ -55,7 +55,7 @@ public partial class DemoDialog
         error = "";
         try
         {
-            using var client = Clients.CreateClient("api");
+            using var client = Clients.CreateClient();
             var batch = await client.GetFromJsonAsync<DemoBatch>("api/demo/documents") ?? throw new System.Text.Json.JsonException();
             canScan = batch.CanScan;
             documents = batch.Documents;
@@ -87,7 +87,7 @@ public partial class DemoDialog
         error = "";
         try
         {
-            using var client = Clients.CreateClient("api");
+            using var client = Clients.CreateClient();
             client.DefaultRequestHeaders.Add("X-Rupiq-Client", "Blazor");
             client.DefaultRequestHeaders.Add("X-Rupiq-Sample", "true");
             foreach (var doc in documents.Where(d => selected.Contains(d) && !queued.ContainsKey(d)))

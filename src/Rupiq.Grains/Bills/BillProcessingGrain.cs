@@ -125,6 +125,14 @@ public sealed class BillProcessingGrain(IDbContextFactory<RupiqDbContext> factor
             return;
         }
         bill.Merchant = result.Merchant;
+        if (result.Reference is not null || result.Items is { Length: > 0 })
+        {
+            bill.Metadata = System.Text.Json.JsonSerializer.SerializeToElement(new
+            {
+                reference = result.Reference,
+                items = result.Items
+            });
+        }
         if (result.Merchant is not null)
         {
             // A consistent past choice for this profile takes precedence over a model guess.

@@ -1,0 +1,36 @@
+.mail { max-width: 990px; margin: auto; overflow-wrap: anywhere; }
+.meta, time, small, .subject { color: var(--muted); }
+.filters, .reset, .purchase, .summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.filters { margin: 18px 0; gap: 6px; }
+.filters button { border-radius: 20px; font-size: 13px; }
+.filters button[aria-pressed=true] { color: var(--accent); border-color: currentColor; background: #efedff; }
+.summary { justify-content: space-between; margin-bottom: 14px; }
+.empty, details { border-radius: 12px; border: 1px solid var(--line); background: white; }
+.empty { padding: 50px 16px; text-align: center; }
+.empty p { max-width: 420px; margin: 12px auto; }
+details { margin-bottom: 8px; }
+summary { display: grid; grid-template-columns: minmax(120px,1fr) 2fr 70px 116px; gap: 10px; align-items: center; padding: 16px; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+summary:hover, details[open] summary { background: #f5f4ff; border-radius: 12px; }
+.sender { font-weight: 600; }
+.sender::before { content: "›"; color: var(--accent); margin-right: 9px; }
+details[open] .sender::before { content: "⌄"; }
+.badge { background: #eeeef4; padding: 4px 9px; border-radius: 15px; font-size: 12px; justify-self: end; }
+.Extracted { color: #11624b; background: #e1f6ed; }
+.Review { color: #864806; background: #fff1d6; }
+.Processing { color: var(--accent); background: #eeebff; }
+.detail { padding: 12px 16px 18px; }
+.body { white-space: pre-wrap; line-height: 1.9; }
+.purchase { border-top: 1px solid var(--line); padding: 10px 0; }
+.purchase span { margin-right: auto; }
+.reset { justify-content: end; margin-top: 20px; }
+@media(max-width:730px) {
+    summary { grid-template-columns: 1fr auto; padding: 14px 12px; gap: 6px; }
+    time { grid-column: 2; grid-row: 1; text-align: right; font-size: 12px; }
+    button { min-height: 44px; }
+    .filters { display: grid; grid-template-columns: 1fr 1fr; }
+    .filters button { padding-inline: 4px; }
+    .purchase small { width: 100%; }
+}
+.preview { width: 100%; max-width: 760px; margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; }
+#inbox-demo { display: block; margin-top: 8px; font-size: 13px; }

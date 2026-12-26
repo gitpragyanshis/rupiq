@@ -23,6 +23,10 @@ internal static class VoiceRelay
             timeout.CancelAfter(TimeSpan.FromSeconds(100));
             using var upstream = new ClientWebSocket();
             upstream.Options.SetRequestHeader("X-Rupiq-Client", "Blazor");
+            if (context.RequestServices.GetRequiredService<Rupiq.Web.Workspace>().Token is { } token)
+            {
+                upstream.Options.SetRequestHeader(Rupiq.Web.Workspace.Header, token);
+            }
             var target = new UriBuilder(api) { Scheme = "wss", Path = "/api/chat/voice/turn" }.Uri;
             try
             {

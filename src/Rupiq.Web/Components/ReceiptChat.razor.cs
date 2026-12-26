@@ -34,7 +34,7 @@ public partial class ReceiptChat
     private string error = "", preview = "", language = "indic", merchant = "", category = "";
     private DateOnly? spentOn;
     private decimal? amount;
-    private static readonly string[] Prompts = ["How much did I spend?", "Where did my money go?", "Biggest purchase"];
+    private static readonly string[] Prompts = ["How much did I spend?", "Where did my money go?", "Biggest purchase", "Help me save for a camera"];
     private ElementReference root;
     private int picker;
     private IBrowserFile? staged;
@@ -154,6 +154,9 @@ public partial class ReceiptChat
             return;
         }
 
+        var language = chatLanguage == "auto" && detectedLanguage != null
+            ? ChatLanguages.FollowUpLanguage(question, Session.Active.Turns.LastOrDefault()?.Language) ?? detectedLanguage
+            : chatLanguage;
         if (current is not null && current.Stage is not ("Completed" or "AwaitingConfirmation"))
         {
             if (current.Stage == "Rejected")
@@ -161,13 +164,13 @@ public partial class ReceiptChat
                 error = "This upload was rejected. Close the receipt to ask without it.";
                 return;
             }
-            Session.Active.WaitingLanguage = detectedLanguage ?? chatLanguage;
+            Session.Active.WaitingLanguage = language;
             detectedLanguage = null;
             Session.Active.WaitingQuestion = question;
             draft = "";
             return;
         }
-        await Answer(question, detectedLanguage ?? chatLanguage);
+        await Answer(question, language);
     });
 
     private async Task Answer(string question, string code)
@@ -223,11 +226,10 @@ public partial class ReceiptChat
 
     private async Task StreamReply(string code)
     {
-        var turns = Session.Active.Turns.TakeLast(6)
-            .Where(t => t.Question.Length <= 2000 && t.Answer.Length <= 4000).ToArray();
+        var turns = Session.Active.RecentTurns();
         using var request = new HttpRequestMessage(HttpMethod.Post, "api/chat")
         {
-            Content = JsonContent.Create(new ChatRequest(pending, turns, current?.Id, code))
+            Content = JsonContent.Create(new ChatRequest(pending, turns, current?.Id, code, Session.Active.Id))
         };
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(90));
@@ -243,7 +245,7 @@ public partial class ReceiptChat
 
     protected override async Task OnInitializedAsync()
     {
-        api = Clients.CreateClient("api");
+        api = Clients.CreateClient();
         api.DefaultRequestHeaders.Add("X-Rupiq-Client", "Blazor");
         try
         {
@@ -304,6 +306,7 @@ public partial class ReceiptChat
     private void Reset()
     {
         current = null;
+        matches = [];
         preview = error = "";
     }
 
@@ -401,7 +404,10 @@ public partial class ReceiptChat
             Convert.ToBase64String(await api.GetByteArrayAsync($"api/bills/{current!.Id}/preview", lifetime.Token));
     });
 
-    private Task Confirm() => Run(async () =>
+    private ExpenseItem[] matches = [];
+    private (Guid Id, CreateExpense Request)? pendingExpense;
+    private Task Confirm() => ConfirmWithDecision(null);
+    private Task ConfirmWithDecision(Guid? decision) => Run(async () =>
     {
         if (!verified || amount is null || !Inr.TryToPaise(amount.Value, out var paise) || spentOn is null)
         {
@@ -414,7 +420,18 @@ public partial class ReceiptChat
             error = "Check the merchant, category and date.";
             return;
         }
-        using var response = await api.PostAsJsonAsync($"api/bills/{current!.Id}/confirm", expense, lifetime.Token);
+        var candidate = (current!.Id, expense);
+        var request = expense with
+        {
+            MatchId = pendingExpense == candidate ? decision : null
+        };
+        using var response = await api.PostAsJsonAsync($"api/bills/{current.Id}/confirm", request, lifetime.Token);
+        if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            pendingExpense = candidate;
+            matches = await response.Content.ReadFromJsonAsync<ExpenseItem[]>(lifetime.Token) ?? [];
+            return;
+        }
         response.EnsureSuccessStatusCode();
         await Saved.InvokeAsync(expense.SpentOn);
     });

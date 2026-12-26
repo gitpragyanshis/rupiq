@@ -84,23 +84,12 @@ internal static class ChatEndpoints
         }
 
         context.Response.Headers.CacheControl = "no-store";
-        ReceiptFacts? receipt = null;
-        if (question.ReceiptId is Guid id)
+        var (receipt, error) = await SelectedReceipt(db, ledger.Id, question.ReceiptId, ct);
+        if (error != null)
         {
-            var bill = await db.Bills.AsNoTracking().SingleOrDefaultAsync(x => x.UserId == ledger.Id && x.Id == id, ct);
-            if (bill is null)
-            {
-                return Results.NotFound();
-            }
-
-            if (bill.Stage is not (BillStage.Completed or BillStage.AwaitingConfirmation))
-            {
-                return Results.Conflict();
-            }
-
-            receipt = new(bill.Merchant, bill.BillDate, bill.TotalMinor, bill.Category, bill.Stage == BillStage.Completed);
+            return error;
         }
-        var tools = new SpendingTools(new LedgerReader(db, ledger.Id), DateOnly.FromDateTime(DateTime.Today), receipt);
+        var tools = new SpendingTools(new LedgerReader(db, ledger.Id), DateOnly.FromDateTime(DateTime.Today), receipt, context.RequestServices.GetRequiredService<ConversationStore>().Get(ledger.Id, question.ThreadId));
         try
         {
             var result = await chat.Localized(question, tools, ct);
@@ -117,13 +106,33 @@ internal static class ChatEndpoints
         }
     }
 
+    internal static async Task<(ReceiptFacts? Receipt, IResult? Error)> SelectedReceipt(
+        RupiqDbContext db, Guid userId, Guid? id, CancellationToken ct)
+    {
+        if (id is null)
+        {
+            return (null, null);
+        }
+        var bill = await db.Bills.AsNoTracking().SingleOrDefaultAsync(x => x.UserId == userId && x.Id == id, ct);
+        if (bill is null)
+        {
+            return (null, Results.NotFound());
+        }
+        if (bill.Stage is not (BillStage.Completed or BillStage.AwaitingConfirmation))
+        {
+            return (null, Results.Conflict());
+        }
+        return (new ReceiptFacts(bill.Merchant, bill.BillDate, bill.TotalMinor, bill.Category,
+            bill.Stage == BillStage.Completed, ReceiptLine.Read(bill.Metadata, bill.TotalMinor)), null);
+    }
+
     internal sealed class LedgerReader(RupiqDbContext db, Guid userId) : ISpendingReader
     {
         public Task<ExpenseItem[]> ReadAsync(DateOnly from, DateOnly through, CancellationToken ct) =>
             db.Expenses.AsNoTracking()
                 .Where(e => e.UserId == userId && e.SpentOn >= from && e.SpentOn <= through)
                 .Join(db.Categories, e => e.CategoryId, c => c.Id,
-                    (e, c) => new ExpenseItem(e.Id, e.Merchant, c.Name, e.AmountMinor, e.SpentOn))
+                    (e, c) => new ExpenseItem(e.Id, e.Merchant, c.Name, e.AmountMinor, e.SpentOn, ReceiptLine.Read(e.Metadata, e.AmountMinor)))
                 .ToArrayAsync(ct);
     }
 }

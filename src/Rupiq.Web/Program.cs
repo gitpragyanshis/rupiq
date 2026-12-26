@@ -5,6 +5,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.Services.AddFluentUIComponents();
 builder.Services.AddScoped<ChatSession>();
+builder.Services.AddScoped<Rupiq.Web.Workspace>();
+builder.Services.AddDataProtection();
 builder.Services.AddHttpClient("api", client => client.BaseAddress = new Uri("https+http://api"));
 
 // Add services to the container.
@@ -40,6 +42,10 @@ app.UseHttpsRedirection();
 
 app.UseAntiforgery();
 app.UseWebSockets();
+if (builder.Configuration.GetValue<bool>("SeedSampleData"))
+{
+    Rupiq.Web.Workspace.Configure(app);
+}
 app.MapVoiceRelay();
 
 app.MapStaticAssets();

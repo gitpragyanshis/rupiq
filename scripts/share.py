@@ -35,7 +35,7 @@ def check_web(url, path):
          "-H", "CF-Ray: rupiq-demo-check", url + path],
         stdout=subprocess.PIPE, check=True,
     )
-    if path == "/" and b'class="demo-notice">Shared demo' not in response.stdout:
+    if path == "/" and b'class="demo-notice">Guest demo' not in response.stdout:
         raise ValueError("The running dashboard did not confirm the sample ledger.")
     if path == "/health" and response.stdout.strip() != b"Healthy":
         raise ValueError("Demo health check failed.")
@@ -52,7 +52,7 @@ def main():
     url = demo_url(json.loads(result.stdout)["resources"])
     check_web(url, "/")
     check_web(url, "/health")
-    print(f"Sharing {url} (shared demo only). Press Ctrl+C to stop sharing.", flush=True)
+    print(f"Sharing {url} (guest demo only). Press Ctrl+C to stop sharing.", flush=True)
     tunnel = subprocess.Popen(["cloudflared", "tunnel", "--no-autoupdate", "--url", url])
     try:
         while True:

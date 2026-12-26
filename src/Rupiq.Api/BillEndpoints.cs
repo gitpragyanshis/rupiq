@@ -32,7 +32,7 @@ internal static class BillEndpoints
         bills.MapGet("/", async (Ledger ledger, RupiqDbContext db, CancellationToken ct) =>
         {
             var history = await db.Bills.AsNoTracking()
-                .Where(b => b.UserId == ledger.Id && b.FileName != null && b.Stage != BillStage.Discarding)
+                .Where(b => b.UserId == ledger.Id && b.FileName != null && b.Stage != BillStage.Validating && b.Source != "Statement" && b.Stage != BillStage.Discarding)
                 .OrderByDescending(b => b.CreatedAt).Take(50).ToArrayAsync(ct);
             return history.Select(b => View(b));
         });
@@ -60,7 +60,7 @@ internal static class BillEndpoints
 
     private static Receipt View(Bill b, bool duplicate = false) =>
         new(b.Id, b.FileName ?? "Receipt", b.Stage.ToString(), b.DocumentType, b.Handwritten,
-            b.Merchant, b.BillDate, b.TotalMinor, b.Category, DisplayNotice(b), duplicate);
+            b.Merchant, b.BillDate, b.TotalMinor, b.Category, DisplayNotice(b), duplicate, ReceiptLine.Read(b.Metadata, b.TotalMinor));
 
     // Older failed scans stored provider-specific setup instructions.
     private static string? DisplayNotice(Bill bill) =>
@@ -109,6 +109,10 @@ internal static class BillEndpoints
             .SingleOrDefaultAsync(b => b.UserId == ledger.Id && b.ContentHash == hash, ct);
         if (await DuplicateAsync() is { } existing)
         {
+            if (existing.Source == "Statement")
+            {
+                return Results.BadRequest("This statement is already in the inbox.");
+            }
             return Results.Ok(View(existing, true));
         }
 
@@ -238,15 +242,34 @@ internal static class BillEndpoints
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await ledger.PrepareWriteAsync(db, ct);
-        var expense = request.ToExpense(ledger.Id, category.Id);
-        expense.BillId = id;
+        var source = Reconciliation.Observe(ledger.Id, request, "Receipt");
+        source.BillId = id;
+        source.Metadata = ReceiptLine.Store(null, ReceiptLine.Read(bill.Metadata, request.AmountMinor), request.AmountMinor);
+        if (bill.Metadata is { } metadata && metadata.ValueKind == System.Text.Json.JsonValueKind.Object &&
+            metadata.TryGetProperty("reference", out var reference) && reference.ValueKind == System.Text.Json.JsonValueKind.String &&
+            bill.TotalMinor == request.AmountMinor && bill.BillDate == request.SpentOn && bill.Merchant == request.Merchant.Trim())
+        {
+            source.Reference = reference.GetString();
+        }
+        var email = await db.InboxEmails.SingleOrDefaultAsync(m => m.UserId == ledger.Id && m.BillId == id, ct);
+        source.EmailId = email?.Id;
+        var (expense, matches) = await Reconciliation.Apply(db, source, request.MatchId, ct);
+        if (expense is null)
+        {
+            return Results.Conflict(matches);
+        }
+        db.TransactionSources.Add(source);
         bill.Merchant = expense.Merchant;
         bill.BillDate = expense.SpentOn;
         bill.TotalMinor = expense.AmountMinor;
-        bill.Category = category.Name;
+        bill.Category = expense.Category;
         bill.Stage = BillStage.Completed;
-        bill.Notice = null;
-        db.Expenses.Add(expense);
+        bill.Notice = source.Linked ? "Linked to your existing expense. Your total is unchanged." : null;
+        if (email is not null)
+        {
+            email.Status = "Extracted";
+            email.Note = bill.Notice ?? "Receipt confirmed.";
+        }
         // Stage is a concurrency token, so a second confirmation rolls back its expense.
         try
         {
@@ -254,6 +277,6 @@ internal static class BillEndpoints
         }
         catch (DbUpdateConcurrencyException) { return Results.Conflict(); }
         await transaction.CommitAsync(ct);
-        return Results.Ok(expense.ToItem(category.Name));
+        return Results.Ok(expense);
     }
 }

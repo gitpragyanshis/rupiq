@@ -28,15 +28,19 @@
         @foreach (var item in Sections)
         {
             <button class="@(section == item ? "active" : "")" aria-current="@(section == item ? "page" : null)"
-                    @onclick='() => { section = item; search = ""; }'><Glyph Name="@item" />@item</button>
+                    @onclick='() => Navigate(item)'><Glyph Name="@item" />@item</button>
         }
     </nav>
     <main>
         @if (sample)
         {
-            <p class="demo-notice">Shared demo · Use sample data only. Other visitors can see saved expenses and receipts.</p>
+            <p class="demo-notice">Guest demo · Sample data only · This workspace expires after 24 hours.</p>
         }
-        @if (section == "Chat")
+        @if (section == "Inbox")
+        {
+            <Inbox Review="id => BeginReview([id])" Ask="Discuss" />
+        }
+        else if (section == "Chat")
         {
             <ReceiptChat @key="reviewKey" Sample="sample" Categories="Categories" Today="today" Saved="ReceiptSaved" />
         }
@@ -55,6 +59,21 @@
                 <button @onclick='() => section = "Chat"'><Glyph Name="Chat" />Ask Rupiq</button>
                 <button class="primary" @onclick='() => Open("Add expense")'><Glyph Name="Add" />Add expense</button>
             </div>
+            @if (section == "Overview" && sample)
+            {
+                <div class="insight">
+                    @if (Groups.FirstOrDefault() is { AmountMinor: > 0 } top)
+                    {
+                        <span><strong>@top.Name</strong> leads in @MonthName at @Money(top.AmountMinor).
+                            @if (Previous > 0)
+                            {
+                                <span>Total spending is @Money(Math.Abs(Total - Previous)) @(Total >= Previous ? "above" : "below") the same period last month.</span>
+                            }
+                        </span>
+                    }
+                    <button @onclick='() => Navigate("Inbox")'><Glyph Name="Inbox" />Try the inbox</button>
+                </div>
+            }
             <div class="panels">
                 @if (section == "Overview")
                 {
@@ -106,7 +125,8 @@
                 }
                 @if (section != "Categories")
                 {
-                    var rows = Current.Where(e => e.Merchant.Contains(search, StringComparison.OrdinalIgnoreCase) || e.Category.Contains(search, StringComparison.OrdinalIgnoreCase)).Take(section == "Overview" ? 5 : int.MaxValue);
+                    var rows = Current.Where(e => e.Merchant.Contains(search, StringComparison.OrdinalIgnoreCase) || e.Category.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                        e.Items?.Any(line => line.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || line.Alias?.Contains(search, StringComparison.OrdinalIgnoreCase) == true) == true).Take(section == "Overview" ? 5 : int.MaxValue);
                     <article class="ledger">
                         <div class="bar">
                             @if (section == "Overview")
@@ -115,7 +135,7 @@
                             }
                             else
                             {
-                                <h2>@MonthName expenses</h2><input type="search" placeholder="Search merchant or category" aria-label="Search expenses" @bind="search" @bind:event="oninput" />
+                                <h2>@MonthName expenses</h2><input type="search" placeholder="Search shop, category or item" aria-label="Search expenses" @bind="search" @bind:event="oninput" />
                             }
                         </div>
                         @if (!rows.Any())
@@ -128,6 +148,16 @@
                                 <span class="icon" style="color:@Colors[Array.IndexOf(Categories,row.Category) % Colors.Length]"><Glyph Name="@row.Category" /></span>
                                 <b>@row.Merchant</b><span>@row.Category</span><span>@row.SpentOn.Day @(MonthName[..3])</span><b>−@Money(row.AmountMinor)</b>
                             </div>
+                            @if (row.Items is { Length: > 0 })
+                            {
+                                <details class="receipt-lines">
+                                    <summary>@row.Items.Length receipt items</summary>
+                                    @foreach (var line in row.Items)
+                                    {
+                                        <div><span dir="auto">@line.Name @(line.Alias == null ? "" : $" / {line.Alias}")</span><b>@Money(line.AmountMinor)</b></div>
+                                    }
+                                </details>
+                            }
                         }
                     </article>
                 }
@@ -160,6 +190,10 @@ else if (dialog != "")
                 @if (saveError != "")
                 {
                     <p role="alert">@saveError</p>
+                }
+                @if (matches.Length > 0)
+                {
+                    <MatchReview Busy="saving" Matches="matches" Decide="id => SaveWithDecision(id)" />
                 }
                 <button class="primary" disabled="@saving">@(saving ? "Saving…" : "Add expense")</button>
             </form>

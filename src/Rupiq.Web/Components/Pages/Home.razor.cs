@@ -7,10 +7,10 @@ namespace Rupiq.Web.Components.Pages;
 
 public partial class Home
 {
-    [Inject] private IHttpClientFactory Clients { get; set; } = default!;
+    [Inject] private Workspace Clients { get; set; } = default!;
     record Group(string Name, long AmountMinor, string Color);
     static readonly CultureInfo India = CultureInfo.GetCultureInfo("en-IN");
-    static readonly string[] Sections = ["Overview", "Transactions", "Categories", "Chat"];
+    string[] Sections => sample ? ["Overview", "Transactions", "Inbox", "Categories", "Chat"] : ["Overview", "Transactions", "Categories", "Chat"];
     string[] Categories = [];
     List<ExpenseItem> expenses = [];
     bool loading = true, saving, sample;
@@ -71,7 +71,7 @@ public partial class Home
         error = "";
         try
         {
-            using var client = Clients.CreateClient("api");
+            using var client = Clients.CreateClient();
             var dashboard = await client.GetFromJsonAsync<ExpenseDashboard>("api/expenses")
                 ?? throw new System.Text.Json.JsonException();
             today = dashboard.Today;
@@ -142,15 +142,39 @@ public partial class Home
         }
     }
 
+    Task Discuss(string summary)
+    {
+        Session.Active = new();
+        Session.Record("What did my inbox add?", summary);
+        return Navigate("Chat");
+    }
+
+    async Task Navigate(string target)
+    {
+        var refresh = sample && target is "Overview" or "Transactions" or "Categories";
+        section = target;
+        search = "";
+        if (refresh)
+        {
+            await LoadAsync();
+        }
+    }
+
+    ExpenseItem[] matches = [];
+    CreateExpense? pendingExpense;
+
     void Open(string name)
     {
+        matches = [];
         dialog = name;
         saveError = "";
         merchant = "";
         amount = null;
         day = LastDay;
     }
-    async Task Save()
+    Task Save() => SaveWithDecision(null);
+
+    async Task SaveWithDecision(Guid? decision)
     {
         if (saving || amount is null || day < 1 || day > LastDay)
         {
@@ -169,16 +193,32 @@ public partial class Home
             return;
         }
 
+        request = request with
+        {
+            MatchId = request == pendingExpense ? decision : null
+        };
         saving = true;
         saveError = "";
         try
         {
-            using var client = Clients.CreateClient("api");
+            using var client = Clients.CreateClient();
             using var response = await client.PostAsJsonAsync("api/expenses", request);
+            if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+            {
+                pendingExpense = request with
+                {
+                    MatchId = null
+                };
+                matches = await response.Content.ReadFromJsonAsync<ExpenseItem[]>() ?? [];
+                return;
+            }
             response.EnsureSuccessStatusCode();
             var saved = await response.Content.ReadFromJsonAsync<ExpenseItem>()
                 ?? throw new System.Text.Json.JsonException();
-            expenses.Insert(0, saved);
+            if (!expenses.Any(e => e.Id == saved.Id))
+            {
+                expenses.Insert(0, saved);
+            }
             search = dialog = "";
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)

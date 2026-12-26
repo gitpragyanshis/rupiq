@@ -36,6 +36,181 @@ public class ChatLanguageTests
         return client;
     }
 
+    private sealed class Shops : ISpendingReader
+    {
+        public Task<ExpenseItem[]> ReadAsync(DateOnly from, DateOnly through, CancellationToken ct) =>
+            Task.FromResult(Enumerable.Range(1, 4).SelectMany(i => Enumerable.Range(1, i)
+                .Select(_ => new ExpenseItem(Guid.NewGuid(), $"Shop {i}", "Dining", 10000 / i, through))).ToArray());
+    }
+
+    [Theory]
+    [InlineData("give the top 3 ?")]
+    [InlineData("show me the top three")]
+    [InlineData("top ୩")]
+    public async Task RankingKeepsFrequencyThenChangesOnlyMonth(string question)
+    {
+        var tools = new SpendingTools(new Shops(), new(2026, 12, 25), null);
+        await tools.Report("frequent", "2026-12-01", "2026-12-25", "Dining", "", 10, default);
+        var chat = new SpendingChat(Client(new Provider()));
+        var first = await chat.Reply(new(question, []), tools, default).SingleAsync();
+        Assert.Contains("01 Dec 2026", first);
+        var next = await chat.Reply(new("last month", []), tools, default).SingleAsync();
+        Assert.Contains("01 Nov 2026", next);
+        foreach (var result in new[] { first, next })
+        {
+            Assert.Contains("Shop 4", result);
+            Assert.Contains("Shop 3", result);
+            Assert.Contains("Shop 2", result);
+            Assert.DoesNotContain("Shop 1", result);
+        }
+    }
+
+    private sealed class Baskets : ISpendingReader
+    {
+        public Task<ExpenseItem[]> ReadAsync(DateOnly from, DateOnly through, CancellationToken ct)
+        {
+            ExpenseItem[] rows = Enumerable.Range(10, 3).Select(month => new ExpenseItem(Guid.NewGuid(), "BigBasket", "Groceries", 35000,
+                new DateOnly(2026, month, 10), [new("Rice", 25000), new("Milk", 10000)])).ToArray();
+            return Task.FromResult(rows.Where(x => x.SpentOn >= from && x.SpentOn <= through).ToArray());
+        }
+    }
+
+    [Fact]
+    public async Task BigBasketSummaryAcrossLanguages()
+    {
+        foreach (var language in ChatLanguages.All.Keys)
+        {
+            using var provider = new Provider();
+            using var client = Client(provider);
+            if (!ChatLanguages.CanSpeak(language))
+            {
+                provider.Add(new
+                {
+                    translated_text = "Total\nTop item\nProducts"
+                });
+            }
+            var chat = new SpendingChat(client);
+            var result = await chat.Localized(new("I am saying, what all have I purchased from Big Basket?", [], Language: language),
+                new(new Baskets(), new(2026, 12, 25), null), default);
+            var answer = await result.Stream.SingleAsync();
+            Assert.Equal(language, result.Language);
+            Assert.Contains("01 Nov 2026", answer);
+            Assert.Contains("₹700.00", answer);
+            Assert.Contains("₹500.00", answer);
+            Assert.Contains("₹200.00", answer);
+            Assert.DoesNotContain("01 Oct", answer);
+            Assert.All(provider.Calls, call => Assert.DoesNotContain("₹", call.Body));
+            if (ChatLanguages.CanSpeak(language))
+            {
+                var spoken = SpeechRequest.FromReply(answer, language);
+                Assert.Contains("₹700.00", spoken.Text);
+                Assert.DoesNotContain("🧾", spoken.Text);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task BigBasketClarificationRetriesWithDefaultThenKeepsMerchantForThreeMonths()
+    {
+        using var provider = new Provider();
+        using var client = Client(provider);
+        void Route(string name, string arguments)
+        {
+            provider.Add(new
+            {
+                choices = new[] { new { message = new { tool_calls = new[] { new { id = "call_1", type = "function", function = new { name, arguments } } } } } }
+            });
+        }
+        provider.Add(new
+        {
+            translated_text = "I mean, show what I got at BigBasket please"
+        });
+        Route("clarify", "{}");
+        Route("purchases", """{"merchant":"BigBasket","item":"","limit":20}""");
+        Route("repeat_period", """{"period":"last 3 months"}""");
+        var chat = new SpendingChat(client);
+        var memory = new SpendingContext();
+        SpendingTools Tools() => new(new Baskets(), new(2026, 12, 25), null, memory);
+        const string question = "ମୁଁ କହୁଛି ବିଗ୍ ବାସ୍କେଟ୍‌ରୁ ମୁଁ କ’ଣ କ’ଣ କିଣିଛି।";
+        var first = await chat.Localized(new(question, [], Language: "od-IN"), Tools(), default);
+        var initial = await first.Stream.SingleAsync();
+        Assert.Contains("₹700.00", initial);
+        Assert.Contains("ଚାଉଳ", initial);
+        var follow = await chat.Localized(new("Last 3 masare dekha.", [new(question, initial, "od-IN")]), Tools(), default);
+        var answer = await follow.Stream.SingleAsync();
+        Assert.Equal("od-IN", follow.Language);
+        Assert.Contains("BigBasket", answer);
+        Assert.Contains("01 Oct 2026", answer);
+        Assert.Contains("₹1,050.00", answer);
+        Assert.Contains("₹750.00", answer);
+        Assert.Equal(4, provider.Calls.Count);
+    }
+
+    [Fact]
+    public async Task RomanizedFollowUpKeepsOdiaAndRepeatsMerchantLookup()
+    {
+        using var provider = new Provider();
+        using var client = Client(provider);
+        var chat = new SpendingChat(client);
+        var memory = new SpendingContext();
+        var today = new DateOnly(2026, 12, 25);
+        const string first = "last masare sahu store ru kan kinichi";
+        const string second = "accha a e month re accha";
+        void Route(string name, string arguments)
+        {
+            provider.Add(new
+            {
+                choices = new[] { new { message = new { tool_calls = new[] { new { id = "call_1", type = "function", function = new { name, arguments } } } } } }
+            });
+        }
+        provider.Add(new
+        {
+            language_code = "od-IN"
+        });
+        Route("purchases", """{"period":"last month","merchant":"Sahu Store","item":"","limit":10}""");
+        provider.Add(new
+        {
+            translated_text = "କିଛି ମିଳିଲାନି"
+        });
+        Route("repeat_period", """{"period":"this month"}""");
+        provider.Add(new
+        {
+            translated_text = "କିଣା ଜିନିଷ"
+        });
+        var start = await chat.Localized(new(first, []), new(new ShopReader(), today, null, memory), default);
+        var reply = await start.Stream.SingleAsync();
+        Assert.Equal("od-IN", start.Language);
+        var follow = await chat.Localized(new(second, [new(first, reply, start.Language)]), new(new ShopReader(), today, null, memory), default);
+        Assert.Equal("od-IN", follow.Language);
+        var answer = await follow.Stream.SingleAsync();
+        Assert.Contains("କିଣା ଜିନିଷ", answer);
+        Assert.Contains("01 Dec 2026", answer);
+        Assert.Contains("₹850.50", answer);
+        Assert.Single(provider.Calls, c => c.Path == "/text-lid");
+        Assert.Contains("Romanized Odia", provider.Calls[3].Body);
+    }
+
+    private sealed class ShopReader : ISpendingReader
+    {
+        public Task<ExpenseItem[]> ReadAsync(DateOnly from, DateOnly through, CancellationToken ct)
+        {
+            var date = new DateOnly(2026, 12, 24);
+            return Task.FromResult<ExpenseItem[]>(from <= date && date <= through ?
+                [new(Guid.NewGuid(), "ସାହୁ ଷ୍ଟୋର", "Groceries", 85050, date, [new("Rice", 85050)])] : []);
+        }
+    }
+
+    [Fact]
+    public void ShortFollowUpsRespectPreviousIndianLanguageAndNewScripts()
+    {
+        foreach (var language in ChatLanguages.All.Keys.Where(c => c != "en-IN"))
+        {
+            Assert.Equal(language, ChatLanguages.FollowUpLanguage("this month?", language));
+            Assert.Null(ChatLanguages.FollowUpLanguage("इस महीने?", language));
+        }
+        Assert.Null(ChatLanguages.FollowUpLanguage("accha a e month re accha", null));
+    }
+
     [Fact]
     public void CapabilitiesAreSpecificToEachModel()
     {

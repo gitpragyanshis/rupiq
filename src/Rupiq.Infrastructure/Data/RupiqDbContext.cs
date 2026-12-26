@@ -5,6 +5,8 @@ namespace Rupiq.Infrastructure.Data;
 
 public sealed class RupiqDbContext(DbContextOptions<RupiqDbContext> options) : DbContext(options)
 {
+    public DbSet<InboxEmail> InboxEmails => Set<InboxEmail>();
+    public DbSet<TransactionSource> TransactionSources => Set<TransactionSource>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Bill> Bills => Set<Bill>();
@@ -31,6 +33,21 @@ public sealed class RupiqDbContext(DbContextOptions<RupiqDbContext> options) : D
     {
         modelBuilder.HasPostgresExtension("vector");
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(RupiqDbContext).Assembly);
+        ConfigureAudit<InboxEmail>(modelBuilder);
+        ConfigureAudit<TransactionSource>(modelBuilder);
+        modelBuilder.Entity<User>().HasIndex(u => u.GuestExpiresAt);
+        var mail = modelBuilder.Entity<InboxEmail>();
+        mail.HasOne<User>().WithMany().HasForeignKey(m => m.UserId);
+        mail.HasIndex(m => new { m.UserId, m.Status });
+        mail.Property(m => m.Status).IsConcurrencyToken();
+        var source = modelBuilder.Entity<TransactionSource>();
+        source.HasOne<User>().WithMany().HasForeignKey(s => s.UserId);
+        source.HasOne<InboxEmail>().WithMany().HasForeignKey(s => new { s.UserId, s.EmailId })
+            .HasPrincipalKey(m => new { m.UserId, m.Id });
+        source.HasOne<Expense>().WithMany().HasForeignKey(s => new { s.UserId, s.ExpenseId })
+            .HasPrincipalKey(e => new { e.UserId, e.Id });
+        source.HasIndex(s => new { s.UserId, s.BillId }).IsUnique();
+        source.HasIndex(s => new { s.UserId, s.Reference });
         ConfigureAudit<User>(modelBuilder);
         ConfigureAudit<Category>(modelBuilder);
         ConfigureAudit<Bill>(modelBuilder);

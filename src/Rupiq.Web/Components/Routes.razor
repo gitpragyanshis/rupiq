@@ -4,3 +4,9 @@
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
 </Router>
+
+@inject Workspace Workspace
+@code {
+    [Parameter] public string? GuestToken { get; set; }
+    protected override void OnParametersSet() => Workspace.Token = GuestToken;
+}

@@ -86,15 +86,4 @@ internal sealed record ConversationStyle(
     }
 
     public static string Amount(long minor) => SpendingTools.Money(minor).Replace(".00", "", StringComparison.Ordinal);
-
-    public static string CoachPrompt(string language)
-    {
-        var target = ChatLanguages.CanSpeak(language) ? ChatLanguages.All[language] : "English";
-        var example = language == "od-IN"
-            ? " For Odia, use everyday spoken Odia, e.g. ‘ବାହାରୁ ଖାଇବା ଅର୍ଡର କରୁଛନ୍ତି ଯଦି, ଏଥର ଘରେ କିଛି ବନେଇ ଦେଖନ୍ତୁ ତ।’"
-            : "";
-        return $"Speak directly in everyday {target} in its native script. Use the phrasing of a friendly local speaker. " +
-            "Match the person's level of formality and natural English mixing. Use short, easy-to-say sentences. " +
-            "Skip greetings, headings, bullet points, textbook phrasing and generic praise. Give a concrete suggestion." + example;
-    }
 }

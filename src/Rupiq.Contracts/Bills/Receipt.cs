@@ -2,7 +2,7 @@ namespace Rupiq.Contracts.Bills;
 
 public sealed record Receipt(Guid Id, string FileName, string Stage, string? DocumentType,
     bool Handwritten, string? Merchant, DateOnly? BillDate, long? TotalMinor, string? Category,
-    string? Notice, bool Duplicate = false);
+    string? Notice, bool Duplicate = false, ReceiptLine[]? Items = null);
 
 public static class BillUpload
 {

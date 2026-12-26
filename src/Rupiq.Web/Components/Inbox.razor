@@ -1,0 +1,125 @@
+@using Rupiq.Contracts
+@inject Workspace Clients
+@inject NavigationManager Navigation
+@implements IDisposable
+
+<div class="mail">
+    <div class="bar">
+        <h1>Inbox</h1>
+        <button class="primary" aria-describedby="inbox-demo" disabled="@(busy || data is null || data.Remaining == 0 || Processing)" @onclick="Generate">
+            <Glyph Name="Inbox" /> Scan sample emails
+        </button>
+    </div>
+    <small id="inbox-demo">This demo simulates a Gmail or Microsoft 365 connection using sample emails. Rupiq never accesses your inbox.</small>
+    @if (error != "")
+    {
+        <p role="alert">@error</p>
+        <button @onclick="Refresh">Refresh inbox</button>
+    }
+    @if (data is not null)
+    {
+        <p class="meta">@data.Remaining @(data.Remaining == 1 ? "batch" : "batches") left · @(data.Live ? "AI scanning enabled" : "Local sample parsing · Enter image details manually")</p>
+        <div class="filters" aria-label="Filter emails">
+            @foreach (var tab in tabs)
+            {
+                <button aria-pressed="@(filter == tab)" @onclick="() => filter = tab">
+                    @(tab == "Review" ? "Needs review" : tab) <strong>@Messages(tab).Count()</strong>
+                </button>
+            }
+        </div>
+        @if (Processing)
+        {
+            <p role="status">Checking emails… @data.Messages.Count(m => m.Status != "Processing") of @data.Messages.Length processed</p>
+        }
+        @if (data.Messages.Length == 0)
+        {
+            <article class="empty">
+                <Glyph Name="Inbox" />
+                <h2>Try a sample inbox</h2>
+                <p>Each batch contains @data.EmailCount sample emails, including @data.FinancialEmailCount financial messages. See which purchases Rupiq adds, links or flags for review.</p>
+                @if (data.Live)
+                {
+                    <small>AI scans use the host’s credits.</small>
+                }
+            </article>
+        }
+        else
+        {
+            var lines = data.Messages.SelectMany(m => m.Lines).Where(l => !l.Pending).ToArray();
+            var total = lines.Where(l => !l.Linked).Sum(l => l.AmountMinor);
+            <div class="summary">
+                <span><strong>₹@Inr.ToRupees(total).ToString("N2")</strong> added from this inbox · @lines.Count(l => l.Linked) linked without counting twice</span>
+                <button @onclick="() => Ask.InvokeAsync(Summary(lines,total))">Discuss in chat <Glyph Name="Chat" /></button>
+            </div>
+            @if (!Messages(filter).Any())
+            {
+                <p>No emails in this view.</p>
+            }
+            @foreach (var message in Messages(filter))
+            {
+                <details @key="message.Id">
+                    <summary>
+                        <span class="sender">@message.Sender</span>
+                        <span class="subject">@message.Subject</span>
+                        <time>@message.Received.ToString("dd MMM")</time>
+                        <span class="badge @message.Status">@(message.Status == "Review" ? "Needs review" : message.Status)</span>
+                    </summary>
+                    <div class="detail">
+                        <div class="body" dir="auto">@message.Body</div>
+                        @if (message.BillId is Guid attachment && message.Status != "Skipped")
+                        {
+                            <button disabled="@busy" @onclick="() => Preview(attachment)">@(previewId == attachment ? "Hide preview" : "Preview attachment")</button>
+                            @if (previewId == attachment)
+                            {
+                                <img class="preview" src="@preview" alt="Sample attachment" />
+                            }
+                        }
+                        <p>@message.Note</p>
+                        @foreach (var line in message.Lines)
+                        {
+                            <div class="purchase">
+                                <span>@line.Merchant · @line.SpentOn.ToString("dd MMM") · @line.Category</span>
+                                <b>₹@Inr.ToRupees(line.AmountMinor).ToString("N2")</b>
+                                <small>@(line.Pending ? "Pending" : line.Linked ? "Linked to existing expense" : "Added")</small>
+                            </div>
+                            @if (line.Pending)
+                            {
+                                <MatchReview Busy="busy" Matches="line.Matches" Decide="id => Resolve(line.Id,id)" />
+                            }
+                        }
+                        @if (message.Status == "Review" && message.Lines.Length == 0)
+                        {
+                            @if (message.BillId is Guid bill && message.CanOpen)
+                            {
+                                <button @onclick="() => Review.InvokeAsync(bill)">Open receipt in chat</button>
+                            }
+                            else
+                            {
+                                <div class="bar">
+                                    <button disabled="@busy" @onclick='() => Action(message.Id,"approve")'>Process sample</button>
+                                    <button disabled="@busy" @onclick='() => Action(message.Id,"skip")'>Skip</button>
+                                </div>
+                            }
+                        }
+                        @if (message.BillId is Guid file && message.CanOpen && message.Status == "Extracted")
+                        {
+                            <button @onclick="() => Review.InvokeAsync(file)">View receipt</button>
+                        }
+                    </div>
+                </details>
+            }
+        }
+    }
+    <div class="reset">
+        @if (confirmReset)
+        {
+            <span>Remove this workspace and start again with sample history?</span>
+            <button disabled="@busy" @onclick="Reset">Yes, reset</button>
+            <button @onclick="() => confirmReset = false">Cancel</button>
+        }
+        else
+        {
+            <button class="link" @onclick="() => confirmReset = true">Reset demo</button>
+        }
+    </div>
+</div>

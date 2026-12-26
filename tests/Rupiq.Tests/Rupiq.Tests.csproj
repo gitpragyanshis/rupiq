@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="../../src/Rupiq.Api/Rupiq.Api.csproj" />
     <ProjectReference Include="../../src/Rupiq.AI/Rupiq.AI.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />

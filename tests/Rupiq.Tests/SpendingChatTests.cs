@@ -69,7 +69,7 @@ public class SpendingChatTests
     public async Task AgentCallsLocalToolAndReturnsExactAmountWithoutSecondRequest()
     {
         using var handler = new FakeProvider("spending", """
-            {"view":"total","start":"2026-11-01","end":"2026-12-24","category":"","merchant":"coffee","limit":10}
+            {"view":"total","period":"since November","category":"","merchant":"coffee","limit":10}
             """);
         using var http = Client(handler);
         var request = new ChatRequest("How much at Coffee since November?", []);
@@ -82,7 +82,7 @@ public class SpendingChatTests
     }
 
     [Theory]
-    [InlineData("compare", """{"start":"2026-11-01","end":"2026-11-30","otherStart":"2026-12-01","otherEnd":"2026-12-24","category":"","merchant":"Coffee"}""", "₹23.46 less")]
+    [InlineData("compare", """{"period":"last month","otherPeriod":"this month","category":"","merchant":"Coffee"}""", "₹23.46 less")]
     [InlineData("receipt", "{}", "Unverified draft · Store · ₹17.05")]
     [InlineData("delete", "{}", SpendingTools.Clarify)]
     [InlineData("spending", "{}", SpendingTools.Clarify)]
@@ -96,6 +96,68 @@ public class SpendingChatTests
         var sent = Assert.Single(handler.Bodies).ToString();
         Assert.DoesNotContain("1705", sent);
         Assert.DoesNotContain("Store", sent);
+    }
+
+    [Theory]
+    [InlineData("goal", """{"name":"camera","price":"60000","months":"12","saved":"12000"}""", "₹4,000.00")]
+    [InlineData("budget", """{"rupees":"120","category":"Dining","merchant":""}""", "₹20.01")]
+    [InlineData("savings", """{"percent":"20","category":"Dining","merchant":"","scope":"month"}""", "₹79.99")]
+    [InlineData("equivalent", "{}", "₹223.46 less")]
+    [InlineData("spending", """{"view":"recent","period":"this month","category":"","merchant":"","limit":10}""", "Coffee")]
+    [InlineData("goal", """{"name":"camera","price":"60000","months":"12","saved":"12000","userId":"another"}""", SpendingTools.Clarify)]
+    public async Task PlanningToolRouting(string name, string args, string expected)
+    {
+        using var handler = new FakeProvider(name, args);
+        using var client = Client(handler);
+        var result = await new SpendingChat(client).Reply(new("Show my plan", []), Tools, default).SingleAsync();
+        Assert.Contains(expected, result);
+        Assert.Equal("sarvam-105b", Assert.Single(handler.Bodies).GetProperty("model").GetString());
+    }
+
+    [Theory]
+    [InlineData("How much did I spend?", "₹423.44")]
+    [InlineData("How much did I spend this month?", "₹99.99")]
+    [InlineData("How much did I spend at Coffee?", "₹223.44")]
+    [InlineData("How much did I spend at Coffee last month?", "₹123.45")]
+    [InlineData("How much did I spend on dining?", "₹223.44")]
+    [InlineData("Biggest purchase", "₹200.00")]
+    public async Task DefaultWindowAndExplicitDates(string question, string expected)
+    {
+        using var client = new HttpClient();
+        var reply = await new SpendingChat(client).Reply(new(question, []), Tools, default).SingleAsync();
+        Assert.Contains(expected, reply);
+    }
+
+    [Fact]
+    public async Task AgentUsesSameDefaultWindow()
+    {
+        using var handler = new FakeProvider("spending", """{"view":"total","period":"default","category":"","merchant":"Coffee","limit":10}""");
+        using var client = Client(handler);
+        var result = await new SpendingChat(client).Reply(new("Coffee spend?", []), Tools, default).SingleAsync();
+        Assert.Contains("₹223.44", result);
+    }
+
+    [Fact]
+    public async Task AgentCannotBackdateRelativePurchaseQuestions()
+    {
+        using var handler = new FakeProvider("purchases", """{"period":"November 2025","merchant":"Coffee","item":"","limit":10}""");
+        using var client = Client(handler);
+        var result = await new SpendingChat(client).Reply(new("List Coffee receipts from last month", []), Tools, default).SingleAsync();
+        Assert.Contains("Nov 2026", result);
+        Assert.DoesNotContain("2025", result);
+        Assert.Contains("₹123.45", result);
+    }
+
+    [Fact]
+    public async Task MerchantTransliterationsMustMatchStoredNames()
+    {
+        using var handler = new FakeProvider("spellings", """{"names":"Coffee|कॉफी"}""");
+        using var client = Client(handler);
+        var result = await new SpendingChat(client).Reply(new("How much did I spend at कॉफी?", []), Tools, default).SingleAsync();
+        Assert.Contains("₹223.44", result);
+        var body = Assert.Single(handler.Bodies);
+        Assert.Equal("sarvam-105b", body.GetProperty("model").GetString());
+        Assert.DoesNotContain("Coffee", body.GetProperty("messages").ToString());
     }
 
     [Fact]
@@ -206,7 +268,7 @@ public class SpendingChatTests
     {
         const string question = "Mun ehi masare kete kharchha karichhi?";
         var handler = new FakeProvider("spending", """
-            {"view":"total","start":"2026-12-01","end":"2026-12-24","category":"","merchant":"","limit":10}
+            {"view":"total","period":"this month","category":"","merchant":"","limit":10}
             """);
         using var client = Client(handler);
         var reply = await new SpendingChat(client).Localized(new(question, [], Language: "od-IN"), Tools, default);

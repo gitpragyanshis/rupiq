@@ -1,7 +1,10 @@
 @using Rupiq.Contracts
+@inject IJSRuntime JS
+@inject ChatSession Session
+@implements IDisposable
 
-<rupiq-call data-worklet="@Assets["voice-capture.js"]">
-    <button class="launch" disabled="@Disabled" aria-haspopup="dialog" data-open>
+<rupiq-call @ref="element" data-worklet="@Assets["voice-capture.js"]">
+    <button class="launch" disabled="@Disabled" aria-haspopup="dialog" @onclick="Open">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m5-9v14m5-17v20m5-16v12m5-8v4" /></svg>
         Voice
     </button>
@@ -32,7 +35,7 @@
                         <option value="@entry.Key">@entry.Value</option>
                     }
                 </select>
-                <p>Questions are sent automatically. An external AI service processes speech and reads replies aloud, including financial details. Charges may apply.</p>
+                <p>Calls continue this chat. Completed replies appear here and in chat. Questions are sent automatically. An external AI service processes speech and reads replies aloud, including financial details. Charges may apply.</p>
                 <button class="primary" data-start>Start conversation</button>
             </div>
             <div class="controls" hidden>
@@ -46,4 +49,28 @@
 
 @code {
     [Parameter] public bool Disabled { get; set; }
+    [Parameter, EditorRequired] public ChatSession.Thread Thread { get; set; } = default!;
+    [Parameter] public Guid? ReceiptId { get; set; }
+    [Parameter] public EventCallback<ChatTurn> OnTurn { get; set; }
+    private ElementReference element;
+    private DotNetObjectReference<VoiceCall>? callback;
+
+    private async Task Open()
+    {
+        callback ??= DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("rupiqOpenCall", element, callback, Thread.Id, Thread.RecentTurns(), ReceiptId);
+    }
+
+    [JSInvokable]
+    public Task RecordTurn(Guid threadId, ChatTurn turn)
+    {
+        if (Session.Active != Thread || threadId != Thread.Id || !ChatLanguages.All.ContainsKey(turn.Language) ||
+            string.IsNullOrWhiteSpace(turn.Question) || string.IsNullOrWhiteSpace(turn.Answer))
+        {
+            return Task.CompletedTask;
+        }
+        return OnTurn.InvokeAsync(turn);
+    }
+
+    public void Dispose() => callback?.Dispose();
 }

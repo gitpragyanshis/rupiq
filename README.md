@@ -2,7 +2,9 @@
 
 Rupiq is a mobile-friendly personal finance assistant for tracking spending in Indian rupees. Add an expense, review a scanned bill or ask questions about your spending. The dashboard shows monthly trends, category totals and recent transactions.
 
-**Keep personal mode local.** There is no sign-in yet. Anyone who can reach the running instance can access the active ledger and receipts and use configured AI services. Only share a temporary demo with synthetic data.
+**Hackathon reviewers** · [Start the demo walkthrough](#try-the-demo) with the shared demo link. No setup, mailbox access or personal financial data required.
+
+**Keep personal mode local.** There is no sign-in yet. Anyone who can reach a personal instance can access the active ledger and receipts and use configured AI services. Only share a temporary demo with synthetic data.
 
 [Run locally](#run-locally) · [Use your own Sarvam key](#3-use-your-own-sarvam-api-key) · [Try the demo](#try-the-demo) · [How it works](#how-it-works) · [Make commands](#make-shortcuts) · [Database setup](#database-setup)
 
@@ -65,7 +67,7 @@ Aspire supplies the database, cache and storage connections. If port 5432 is occ
 | Command | What opens |
 | --- | --- |
 | `make run` | Your personal ledger, empty on first use |
-| `make demo` | A separate test ledger with 84 sample expenses |
+| `make demo` | A private guest workspace with three months of synthetic history |
 
 > [!IMPORTANT]
 > **Demo mode is temporary and for testing only. It will be removed.** Use synthetic documents in this mode. Scanning receipts and using AI chat can consume real API credits in either mode.
@@ -81,18 +83,92 @@ Without Make, run `aspire run` after installing the prerequisites. This skips th
 
 ### 5. Verify your key
 
-For a first run, use `make demo`. In the web app, open **Chat**, ask “Compare my grocery spending in October and November 2026”, then tap **Listen** on the reply. Check usage in your Sarvam dashboard. A simple monthly total can run locally even when the key is missing.
+For a first run, use `make demo`. In the web app, open **Chat**, ask “How much did I spend on groceries last month?”, then tap **Listen** on the reply. Check usage in your Sarvam dashboard. A simple monthly total can run locally even when the key is missing.
 
 If **Listen** or **Voice** is missing, check that the key is in `src/Rupiq.Api/appsettings.json` under `Sarvam` and restart the stack. If AI requests fail, check your account’s API access and remaining credits. The [model and voice settings](#models-and-language-specific-voices) are optional.
 
 ## Try the demo
 
-1. Start `make demo`. In **Overview**, select **December 2026** to see seeded transactions, even if the current month is empty.
-2. Open **Ask Rupiq** and ask “How much did I spend on dining in November 2026?” Try a follow-up about December.
-3. With an API key configured, open **Sample receipts**, preview a document and choose **Scan selected**. Review the extracted details and confirm the expense. Select the receipt’s month in **Overview** to see the updated total.
-4. Without a key, use **Add expense** to test the same dashboard update manually.
+Open the shared demo link and look for **Guest demo**. Each guest gets a separate workspace with itemized expenses for this month and the previous two months. Use sample data only. If you're running Rupiq locally, [complete setup](#run-locally), run `make demo` and open **web** in the Aspire dashboard.
 
-The seeder imports the October–December 2026 transactions once. Later demo runs reuse the sample ledger, including your changes. Switching to `make run` leaves the sample ledger intact. The personal profile is created on first upload or save. Both profiles share the five built-in categories.
+### Reviewer walkthrough
+
+1. **Start in Chat.** Ask “What did I buy from BigBasket?” Then ask “What about the last three months?” Rupiq keeps the merchant and changes the date range. Try **Listen** or **Voice** if enabled.
+2. **Open Inbox → Scan sample emails.** The default batch contains 50 emails, including 10 financial messages. Look for regional-language receipts, a utility bill, simulated handwritten receipts and a bank statement. Check **Skipped** to see why promotions and login codes stayed out of your expenses.
+3. **Follow one café payment.** In **Extracted**, compare the café receipt, UPI confirmation and bank statement entry. They describe the same purchase. Look for **Linked to existing expense** and the inbox summary showing how much was added and how many entries were linked. The payment should count once.
+4. **Check Needs review.** If a message is uncertain, inspect the original before processing it. For a receipt image, open it in chat and verify the extracted details before saving. You can also try **Sample receipts** without uploading a personal document.
+5. **Test duplicate confirmation.** Once the café payment is recorded, note its amount and date. In **Add expense**, enter the same merchant, amount and date. When **Already recorded?** appears, choose **Link** for the café purchase. Check **Transactions** to verify there is still just one expense.
+6. **Ask about the result.** Choose **Discuss in chat** from the inbox or ask “How much did I spend on dining this month?” Try a follow-up in another supported language.
+
+### Why simulate Gmail and Microsoft 365?
+
+A live connection would require reviewers to sign in and grant access to a real mailbox. The simulation lets everyone try the same purchase across several emails without sharing private messages or waiting for a bill to arrive. Rupiq never connects to Gmail or Microsoft 365 and never sends email.
+
+The simulator supplies the messages and attachments. Rupiq still filters messages, processes financial candidates, checks for duplicates and saves confirmed expenses in PostgreSQL. With a configured Sarvam key, Prism classifies candidate messages and Document AI reads attachments. [Processing details](#inbox-processing-and-matching) cover the local fallback when no key is configured.
+
+### How Rupiq avoids counting a purchase twice
+
+Rupiq checks each guest’s own expenses across inbox imports, statement rows, uploaded receipts and manual entries.
+
+| What Rupiq finds | What happens |
+| --- | --- |
+| The exact same file was uploaded before | Rupiq reuses the existing bill. |
+| A payment or invoice reference points to one expense and the merchant, date and amount agree | Rupiq links the new source automatically. The spending total stays the same. |
+| A possible match, such as the same amount on the same day | Rupiq waits for your decision. Choose **Link** for the same purchase or **Save as a different purchase** for a genuinely separate transaction. |
+| No matching expense | The purchase can be saved as a new expense after any required receipt review. |
+
+Matching happens at the **purchase** level. If a bank statement recorded the total first, a linked receipt can fill in missing line items when they add up to that total. If the expense already has line items, Rupiq keeps them without appending a second copy.
+
+### Start over
+
+The web app stores a protected HTTP-only guest cookie. Refreshing keeps the workspace. **Inbox → Reset demo** revokes access and starts a new workspace. Guests expire after 24 hours. While the demo API runs, a worker checks for expired guests every minute and removes their blobs, inbox, sources and ledger. Stopping Aspire preserves Docker volumes. Personal mode remains local and separate.
+
+### Configure the demo inbox
+
+Edit the existing `Demo` section in `src/Rupiq.Api/appsettings.json` (see the [example](src/Rupiq.Api/appsettings.example.json)) and restart the API. Changes apply to new batches.
+
+```json
+{
+  "Demo": {
+    "MaxInboxBatches": 2,
+    "Inbox": {
+      "EmailCount": 50,
+      "FinancialEmailCount": 10
+    }
+  }
+}
+```
+
+- `EmailCount` is the total per batch (1–100). Set it to 100 and keep `FinancialEmailCount` at 10 for 90 unrelated messages.
+- `FinancialEmailCount` is included in the total (0 through `EmailCount`). The default ten are a café receipt, a PDF bank statement, a regional shop receipt, a utility bill, two simulated handwritten receipt images, a UPI confirmation and shop receipts in Kannada, Hindi and Telugu. Smaller counts take the first messages in this list. Larger counts add transit receipts.
+- The simulator filters out unrelated messages locally before queueing AI work, including offers, newsletters, OTPs, failed payments, delivery updates and meeting invitations. Only the financial candidates go through classification. The number of expenses saved depends on duplicate matching, extraction quality and review.
+
+### Inbox processing and matching
+
+```mermaid
+flowchart TD
+    Mail[Simulated email] --> Filter{Local filter}
+    Filter -->|Promotion or OTP| Skip[Skipped]
+    Filter -->|Financial candidate| Type{Classify email}
+    Type -->|Text receipt| Parse[Validate date, reference and paise]
+    Type -->|Statement PDF| Rows[Extract and verify purchase rows]
+    Type -->|Receipt image| Receipt[Review receipt in chat]
+    Upload[Manual receipt upload] --> Receipt
+    Receipt --> Match{Reconcile per guest}
+    Parse --> Match
+    Rows --> Match
+    Entry[Manual expense] --> Match
+    Match -->|Confirmed reference| Link[Link to existing expense]
+    Match -->|Possible match| Review[Link or confirm a distinct purchase]
+    Match -->|New| Save[Save expense]
+```
+
+- With an API key, Sarvam Prism classifies candidate email text and suggests categories. Document AI reads the generated PDF and receipt image. The statement reader checks debit rows against the synthetic text copy. Uncertain documents and conflicting high-confidence classifications go to review. **Process sample** explicitly accepts the known template when automatic processing is unavailable.
+- The classifier receives digit-normalized text for all 23 app languages. Original emails stay unchanged. For an uncertain text receipt, Rupiq checks the paid label, merchant, date, INR amount and 12-digit reference. It requires a confident category or a known sample merchant. Only a valid structured receipt proceeds to duplicate matching. This fallback does not override a confident rejection, failed API call or uncertain attachment.
+- For new classifier responses, inspect `inbox_emails.metadata -> 'classification'` in PostgreSQL. It records the selected document type and category, their confidence scores, the thresholds and whether local validation supplied a fallback. Previous reviews are not rescored.
+- Without a key, the simulator parses its own labelled receipts and statement text locally. Each default batch includes Kannada, Hindi and Telugu shop receipts with regional numerals. The first also includes an Odia receipt and Hindi utility bill, the next a Tamil receipt and Bengali utility bill. The handwriting sample is simulated. The statement parser targets the generated format only. Use chat uploads for receipts.
+- Set `Demo.MaxInboxBatches` in the API settings (default 2 per workspace, range 0–10) and `Sarvam.ConfidenceThresholds.PrismInbox` (default 0.70).
+- Identical files reuse the existing bill by SHA-256 per user. A unique payment or invoice reference with matching merchant, date and amount links automatically. Conflicting references, equal amounts on the same day, or similar merchants with the same amount up to three days apart can require review. A PostgreSQL transaction lock serializes writes per user. Only booked expenses feed dashboard and chat totals.
 
 To start the test profile directly from a POSIX shell, use `SeedSampleData=true aspire run`.
 
@@ -100,24 +176,16 @@ To start the test profile directly from a POSIX shell, use `SeedSampleData=true 
 
 Install Python 3, curl and [cloudflared](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) on your PATH. On macOS, `brew install cloudflared` installs the tunnel client.
 
-1. In terminal 1, run `make demo`. Wait for **web** and **api** to become healthy in Aspire. Check that the dashboard shows **Shared demo** and review existing sample receipts and transactions.
+1. In terminal 1, run `make demo`. Wait for **web** and **api** to become healthy in Aspire. Check that the dashboard shows **Guest demo** and review existing sample receipts and transactions.
 2. In terminal 2, run `make share` from the repository root. Leave both terminals open.
 3. Copy the generated `https://…trycloudflare.com` URL from terminal 2. Each launch creates a new temporary address.
 4. Press Ctrl+C in terminal 2 to stop sharing. Stop the demo separately in terminal 1 before switching to personal mode.
 
 `make share` discovers the current HTTPS web port through Aspire. It checks both projects’ demo flags and verifies the sample dashboard. It refuses personal mode, missing or ambiguous projects and unhealthy endpoints. The tunnel stops if the web health check fails. After an Aspire restart, run `make share` again.
 
-Anyone with the URL shares the same writable demo ledger. Use synthetic data only. The web app also rejects Cloudflare requests in personal mode. This check does not provide authentication. Never forward the Aspire dashboard, API or database.
+Each browser gets a separate guest ledger. Tabs sharing a cookie share the same workspace. Use synthetic data only. The web app also rejects Cloudflare requests in personal mode. This check does not provide authentication. Never forward the Aspire dashboard, API or database.
 
-Demo mode applies a shared outbound AI budget in PostgreSQL. Configure `Sarvam.DemoLimits` in the [API settings](src/Rupiq.Api/appsettings.example.json) and restart to change it.
-
-| Setting | Default | Scope |
-| --- | ---: | --- |
-| `RequestsPerMinute` | 12 | All visitors and background jobs per clock minute |
-| `RequestsPerDay` | 80 | All AI submissions per UTC calendar day |
-| `ScansPerDay` | 10 | Document extraction submissions within the daily total |
-
-The API reserves a slot before each outbound submission, including failed attempts. Reading job status and results is exempt. One question can use several requests for language detection, translation, tools, coaching and voice. These limits cap requests, not monetary cost, file storage or individual visitor usage. Set either request limit to zero to pause new AI submissions in demo mode. Manual entry and basic English questions still work. Personal mode is unaffected.
+**Credit usage:** Rupiq has no local AI request or scan quota. Anyone with the demo URL can use the host’s credits. Provider limits still apply. One inbox batch or voice conversation can trigger several paid calls. Stop sharing when the demo ends.
 
 ## How it works
 
@@ -157,7 +225,7 @@ Open **Ask Rupiq** to type a question or attach one optional JPG, PNG or PDF. Pr
 
 ### Ask in your language
 
-**Chat → Speak** records a single message for review. **Chat → Voice** opens a separate hands-free conversation. Both require a configured API key.
+**Chat → Speak** records a single message for review. **Chat → Voice** continues the active chat hands-free. Both require a configured API key.
 
 Set `Sarvam.ApiKey` in the ignored API settings and restart. Open **Chat** and choose **Auto-detect** or a language. The browser remembers the selection, and you can change it between questions. If detection struggles with a short or mixed-language question, select the language explicitly.
 
@@ -176,14 +244,49 @@ Auto-detect uses [Saaras language detection](https://docs.sarvam.ai/api/api-guid
 
 Voice and translation requests can incur charges. Audio goes to the provider for transcription and the requested reply, including any financial details, goes for speech synthesis. Rupiq does not save audio to PostgreSQL or blob storage. Use synthetic data for the demo.
 
+### Find receipt items
+
+Start a fresh simulated inbox batch. In the first batch, look for **ସାହୁ ଷ୍ଟୋର** (Sahu Store). Its receipt includes rice (₹450), milk (₹80.50) and mustard oil (₹320). The purchase is dated yesterday. If today is the first of a month, look in the previous month. **Transactions** lets you search by merchant, category, product name or an available English product alias. Expand a receipt to see its items.
+
+Try these questions in chat or voice.
+
+- “What did I buy from BigBasket?” then “Show me the last three months.”
+- “What did we buy from Sahu Store last month?” then “What about this month?”
+- “How much did we spend on milk at Sahu Store this month?”
+- “How much did I spend on rice in the last three months?”
+
+The API resolves periods from the server date. Spending and purchase questions without dates cover the first day of the previous calendar month through today. For example, on 25 December the default window is 1 November through 25 December. Explicit dates take priority. Monthly budgets still use the current month. Last month means the previous calendar month. Last three months includes the current month through today and the two preceding months. Last seven days includes today. If the requested period has no match, Rupiq can show a separate latest match from the past year. A suggested match outside the period never contributes to the requested total.
+
+For uploaded files, Document AI extracts names and printed line totals. For simulated text receipts the API parses labelled lines locally. Only complete sets of positive INR line amounts that reconcile exactly to the receipt total are used. A discount, unclear line or separately listed tax can prevent itemization. Non-itemized transactions still count towards spending, but Rupiq cannot identify their products. Previously imported personal receipts keep their original details.
+
+In demo mode, every seeded transaction for the current month through today and the two previous months includes line items. Restart with `make demo` and reload the page to fill in matching older demo rows. This preserves transaction totals and leaves uploaded receipts and linked transactions alone.
+
+Ask about a merchant to see repeat purchases grouped by product. With complete item data, the spoken summary highlights the leading products and the total. The on-screen breakdown shows the individual product totals. Rupiq calculates amounts locally using only the current user's transactions.
+
+Receipt lines use the existing PostgreSQL JSONB metadata on bills, transaction sources and expenses. A linked receipt can fill in missing items on an existing expense. Spending queries read the expense once per user, regardless of how many sources are linked. No schema migration is required.
+
+### Try a savings plan
+
+In **Chat** or a hands-free call, try “Help me save for a camera”, then “₹60,000”, “12 months” and “I already saved ₹12,000”. The monthly target becomes ₹4,000. Rupiq rounds the required contribution up to a whole paisa. The suggested cuts use up to 20% each of last month’s dining and shopping, starting with the larger category. A gap means those example cuts alone would take longer. The plan does not move funds or save a budget to your account.
+
+| Ask | What happens |
+| --- | --- |
+| “How much did I spend at Sahu Store?” | Local aliases match ସାହୁ ଷ୍ଟୋର. For unfamiliar names, a failed lookup can send the requested name to Sarvam 105B for alternative spellings. Only a unique exact normalized match is accepted from those suggestions. |
+| “Show me my recent grocery purchases” | Purchases appear newest first by spending date, up to 20 per request. |
+| “How much did I spend on groceries?” then “How does that compare to last month?” | Compares the same number of days in each month, capped at the shorter month. “What about last month?” asks for the full prior month. |
+| “How can I reduce that by 20%?” | Shows the reduction, remaining budget and, for monthly spending, what repeating that same saving twelve times would yield. |
+| “My grocery budget is ₹10,000” | Checks this month’s spending against the cap. |
+
+The API scopes all ledger queries and conversation context to the server-selected user. Each chat thread shares its in-memory filters and goal details across typing, dictation and hands-free calls. **New chat** starts a separate thread. They expire after 30 minutes of inactivity or an API restart and can be evicted sooner. In automatic mode, Latin-script follow-ups of up to eight words keep the previous Indian reply language. To switch languages, select a language explicitly or type in its native script. Model routing and translations can vary. Financial calculations run locally in .NET using paise. Check the dates, merchant and goal inputs before relying on a result.
+
 ### Hands-free conversations
 
 Start the stack through Aspire so the web server receives the internal API address. Open **Chat → Voice**, choose a spoken language or automatic detection, and tap **Start conversation**. Allow microphone access over HTTPS or localhost. Try “What was my biggest purchase?” and then “What about last month?”
 
 - Pause briefly to send your question. The app reads the reply aloud and listens again automatically. Speak over the reply or tap **Interrupt** to stop it. Headphones help prevent speaker echo.
 - **Mute** disables the microphone track and cancels the current turn. **End call** releases the microphone. Leaving the page or hiding the tab closes the call. A call also pauses after 45 seconds idle or five minutes total. Each spoken question is limited to 28 seconds.
-- Expand **Transcript** to read the conversation. Voice uses its own recent history of up to six completed exchanges for follow-ups. It queries saved expenses for the active ledger. Unsent drafts, attachments and chat history stay in the original chat.
-- The selector lists the 11 playback languages above. If automatic detection returns another supported language, the response appears in writing. Voice uses the same shared demo budget, including one transcription reservation per utterance. Switch to chat if the network is unreliable or the browser cannot use AudioWorklet.
+- Expand **Transcript** to read the conversation. Calls use the active thread’s last six exchanges and any selected saved or reviewable receipt. Completed voice answers appear in chat even if you interrupt playback. Unsent drafts and staged files stay in the composer. Closing and reopening a call in the same chat retains context.
+- The selector lists the 11 playback languages above. If automatic detection returns another supported language, the response appears in writing. Switch to chat if the network is unreliable or the browser cannot use AudioWorklet.
 
 The browser detects speech locally and streams mono 16 kHz PCM through a same-origin WebSocket. The API connects to [Saaras realtime](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/realtime-streaming) and displays partial transcripts. Only a final question reaches the spending tools. The spoken answer is then synthesized using [Bulbul v4 Flash HTTP streaming](https://docs.sarvam.ai/api-reference/text-to-speech/convert-stream). The API key stays on the server.
 
@@ -270,12 +373,16 @@ Set `Sarvam.ConfidenceThresholds` in the API settings using the [example](src/Ru
 | `make doctor` | Check prerequisites and suggest fixes |
 | `make setup` | Interactively install missing prerequisites |
 
+### Offline inbox check
+
+Start the demo with an empty API key and the default two batches per workspace. Run `Sarvam__ApiKey='' make demo` in a POSIX shell to override a local key for this run. Copy the local **api** address from Aspire and pass it to `python3 scripts/check_inbox.py http://localhost:<api-port>`, substituting the actual address and scheme. The script refuses live AI processing, creates two temporary guests, exercises cross-source matching, statement preview, access boundaries and concurrency, then resets both. It simulates confirmed receipt fields via manual review. The .NET tests use simulated provider responses.
+
 ## Solution
 
 - **AppHost** starts PostgreSQL with pgvector, Redis, Azurite, the API and the web app. Aspire supplies the connection strings named `rupiq`, `cache` and `bills`.
 - **Web** hosts Interactive Server Blazor. **Api** hosts the local Orleans silo. Both use **ServiceDefaults** for discovery, telemetry and `/health`.
 - **Core** contains the business entities in `Entities/` and enums in `Enums/`. EF Core maps those same classes through `Rupiq.Infrastructure/Data/Configurations/`. **Contracts** defines the request and response types shared by the API and web app.
-- **Grains** processes each bill using Orleans. **AI** handles previews and Sarvam requests. **Infrastructure** provides EF Core and blob storage. The API worker resumes pending bills from PostgreSQL on startup.
+- **Grains** processes bills and inbox messages using Orleans. **AI** handles previews and Sarvam requests. **Infrastructure** provides EF Core and blob storage. The API worker resumes pending bills from PostgreSQL on startup.
 - Run `dotnet build` and `dotnet test` from the repository root.
 
 ## Expense amounts
@@ -288,7 +395,7 @@ PostgreSQL defaults to port 5432. If occupied, set `PostgreSQL` → `Port` to an
 
 Aspire runs **Rupiq.Seeder** once PostgreSQL is ready. It applies pending EF Core migrations and exits. The API waits for exit code 0. A finished seeder is expected in the dashboard.
 
-The migrations enable pgvector, create `users`, `bills`, `categories` and `expenses`, and insert five shared expense categories. Use lowercase snake_case for PostgreSQL identifiers, including explicit SQL constraints. EF tracks applied migrations in `ef_migrations_history`. The database volume persists between runs.
+The migrations enable pgvector, create `users`, `bills`, `categories`, `expenses`, `inbox_emails` and `transaction_sources`, and insert five shared expense categories. Use lowercase snake_case for PostgreSQL identifiers, including explicit SQL constraints. EF tracks applied migrations in `ef_migrations_history`. The database volume persists between runs.
 
 ### Orleans grain storage
 

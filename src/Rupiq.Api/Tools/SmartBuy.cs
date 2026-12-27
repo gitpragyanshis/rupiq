@@ -40,6 +40,16 @@ internal static class SmartBuy
         DealFinder.VerifiedSearch lookup;
         try
         {
+            if (prompt.Explore)
+            {
+                var query = ShoppingPrompt.SearchTerms(product);
+                if (query.Length < 2)
+                {
+                    return new("Which product should I look for?", Refine: true);
+                }
+                var names = await finder.Discover(query, today, ct);
+                return new(DescribeModels(names), Refine: true, Models: names);
+            }
             lookup = await finder.Lookup(owner, product, today, ct, names => alternatives = names);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or IOException or InvalidDataException
@@ -54,12 +64,6 @@ internal static class SmartBuy
         }
         var results = lookup.Listings;
         var ranked = DealCost.Rank(results, budget);
-        if (prompt.Explore)
-        {
-            var models = ranked.DistinctBy(c => c.Item.Product, StringComparer.OrdinalIgnoreCase).ToArray();
-            return new(DescribeModels(models, results.Length > 0) + (lookup.Cached ? $"\nCached · checked {lookup.CheckedAt:HH:mm} UTC" : ""), models.FirstOrDefault(), true,
-                models.Select(c => c.Item.Product).ToArray());
-        }
         capture?.Invoke(product, results, lookup.CheckedAt);
         if (ranked.Length == 0 && results.Length > 0)
         {
@@ -80,16 +84,14 @@ internal static class SmartBuy
         };
     }
 
-    internal static string DescribeModels(DealCost[] models, bool overBudget)
+    internal static string DescribeModels(string[] names)
     {
-        if (models.Length == 0)
+        if (names.Length == 0)
         {
-            return (overBudget ? "The models I found exceed your budget. Edit the search to adjust it."
-                : "I couldn’t verify local prices for these options. Try changing a preference or entering a specific model.") + $"\n{Location}";
+            return $"I couldn’t match a model to a merchant page. Try a brand, size or model code.\n{Location}";
         }
-        var lines = models.Select((c, i) => $"{i + 1}. {LocalText(c.Item.Product)} · {DealFinder.Merchant(c.Item.Url)} · ₹{c.KnownCost:0.##}" +
-            (c.Complete ? " total" : " plus unknown fees") + $"\n{c.Item.Url}");
-        return $"I found these local listings. Select a model to compare sellers.\n{Location}\n\n" + string.Join("\n\n", lines);
+        var options = string.Join("\n", names.Select((name, i) => $"{i + 1}. {name}"));
+        return $"Choose a model to check its price and availability. Neither is verified yet.\n{Location}\n\n{options}";
     }
 
     internal static (string Product, decimal? Budget) ProductQuery(string text)
@@ -140,7 +142,7 @@ internal static class SmartBuy
     {
         if (listings.Length == 0)
         {
-            return $"I couldn’t confirm both the current price and local availability. No price was used in the calculation.\n{Location}";
+            return $"I couldn’t verify a local price for this product. Would you like me to look for available models?\n{Location}";
         }
         var best = listings[0];
         string headline = best.Complete

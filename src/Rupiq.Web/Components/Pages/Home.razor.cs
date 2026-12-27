@@ -136,8 +136,6 @@ public partial class Home
     [Inject] private NavigationManager Navigation { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
-    void ReturnToPersonal() => Navigation.NavigateTo("/", forceLoad: true);
-
     void OpenEmails()
     {
         saveError = "";

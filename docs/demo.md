@@ -58,7 +58,7 @@ In **Chat**, try these English text prompts without attaching a receipt.
 
 Text and voice share a conversation within the same workspace and chat. With an API key, `sarvam-105b` decides whether to ask a follow-up, continue with finance tools or start shopping. This can add a model call and use credits even for simple questions. The planner receives the latest message, language, up to six recent questions and answer excerpts, prior filters, goal name, receipt selection status and current shopping context. It cannot access the ledger or run searches directly. Without a key, basic local spending shortcuts still work.
 
-Smart Buy can ask one feature question before searching. Choose a feature or skip with **Show available models**. Model choices come from checked Bengaluru listings. Reply by name or number, or use **Edit search** to change the product or budget. Rupiq applies budgets and calculates costs locally. Shopping evidence and amounts retain their original wording. Voice playback is limited to supported speech languages. Other replies remain available in the transcript.
+Smart Buy can ask one feature question before searching. Choose a feature or skip with **Show available models**. Model suggestions come from merchant titles in Bengaluru-only searches. They do not confirm price, stock or budget fit. Choosing a model starts a separate check for a local listing and its selling price. Reply by name or number, or use **Edit search** to change the product or budget. Rupiq applies budgets and calculates costs locally. Shopping evidence and amounts retain their original wording. Voice playback is limited to supported speech languages. Other replies remain available in the transcript.
 
 ### Track a purchase in Savings
 

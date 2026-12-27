@@ -97,7 +97,7 @@ public sealed partial class SpendingTools(ISpendingReader reader, DateOnly today
     }
     private readonly Dictionary<string, string[]> alternatives = new();
 
-    private async Task<ExpenseItem[]> Items(DateOnly from, DateOnly through, string category, string merchant, CancellationToken ct)
+    private async Task<ExpenseItem[]> Items(DateOnly from, DateOnly through, string category, string merchant, CancellationToken ct, bool itemLookup = false)
     {
         var rows = await reader.ReadAsync(from, through, ct);
         var candidates = rows.Where(x => string.IsNullOrWhiteSpace(category) || x.Category.Equals(category.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -106,6 +106,31 @@ public sealed partial class SpendingTools(ISpendingReader reader, DateOnly today
             return candidates;
         }
         var matches = candidates.Where(x => Matches(x.Merchant, merchant)).ToArray();
+        if (itemLookup && matches.Length == 0)
+        {
+            // Accept a shortened merchant name only when it resolves to a single store.
+            var words = Words(merchant).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length >= 2)
+            {
+                var stores = candidates.Where(row =>
+                {
+                    var tokens = Words(row.Merchant).Split(' ');
+                    int index = 0;
+                    foreach (var token in tokens)
+                    {
+                        if (token == words[index] && ++index == words.Length)
+                        {
+                            return true;
+                        }
+                    }
+                    return false;
+                }).GroupBy(row => MerchantKey(row.Merchant)).Take(2).ToArray();
+                if (stores.Length == 1)
+                {
+                    return stores[0].ToArray();
+                }
+            }
+        }
         if (matches.Length > 0 || Spellings == null || merchant.Length < 2)
         {
             return matches;
@@ -140,7 +165,7 @@ public sealed partial class SpendingTools(ISpendingReader reader, DateOnly today
 
         var selection = new SpendingFilter(view, from, through, category, merchant, limit, item);
         Memory.Filter = selection;
-        var rows = await Items(from, through, category, merchant, ct);
+        var rows = await Items(from, through, category, merchant, ct, view == "items");
         if (view == "items")
         {
             return await Purchases(rows, selection, ct);
@@ -261,8 +286,8 @@ public sealed partial class SpendingTools(ISpendingReader reader, DateOnly today
         }
 
         Memory.Filter = new(item == "" ? "total" : "items", c, d, category, merchant, 10, item);
-        var first = RecordedTotal(await Items(a, b, category, merchant, ct), item);
-        var second = RecordedTotal(await Items(c, d, category, merchant, ct), item);
+        var first = RecordedTotal(await Items(a, b, category, merchant, ct, item.Length > 0), item);
+        var second = RecordedTotal(await Items(c, d, category, merchant, ct, item.Length > 0), item);
         if (item.Length > 0)
         {
             return Render("Recorded item spending by period", $"{item} · {merchant}\n{Period(a, b)} · {Money(first)}\n{Period(c, d)} · {Money(second)}\nΔ {Money(second - first)}");

@@ -159,6 +159,14 @@ internal static class LiveVoiceEndpoints
         // Commit the transcript before playback so interrupting audio keeps the completed answer.
         await Notify(socket, "completed", result.Language, ct);
         var speech = SpeechRequest.FromReply(answer.ToString(), result.Language);
+        if (result.Prompt is { Models.Length: > 0 } choices)
+        {
+            var options = choices.Models.Select((model, i) => $"{i + 1}. {model}");
+            speech = speech with
+            {
+                Text = speech.Text + " " + string.Join(". ", options)
+            };
+        }
         if (!speech.IsValid())
         {
             await Notify(socket, "written", "Written reply only. See transcript.", ct);

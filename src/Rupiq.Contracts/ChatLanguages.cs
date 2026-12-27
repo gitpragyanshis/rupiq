@@ -52,6 +52,24 @@ public static class ChatLanguages
         ["ur-IN"] = "Urdu"
     };
 
+    // Shared scripts (e.g. Bengali and Assamese) still need the language model.
+    public static string? DominantScriptLanguage(string text)
+    {
+        var letters = text.Where(char.IsLetter).ToArray();
+        var dominant = letters.GroupBy(c => c switch
+        {
+            >= '\u0A00' and <= '\u0A7F' => "pa-IN",
+            >= '\u0A80' and <= '\u0AFF' => "gu-IN",
+            >= '\u0B00' and <= '\u0B7F' => "od-IN",
+            >= '\u0B80' and <= '\u0BFF' => "ta-IN",
+            >= '\u0C00' and <= '\u0C7F' => "te-IN",
+            >= '\u0C80' and <= '\u0CFF' => "kn-IN",
+            >= '\u0D00' and <= '\u0D7F' => "ml-IN",
+            _ => null
+        }).FirstOrDefault(g => g.Count() > letters.Length / 2);
+        return dominant?.Key;
+    }
+
     // A spoken language identified by Saaras takes precedence over a short Latin-script follow-up.
     public static string VoiceLanguage(string text, string detected, string? previous) =>
         detected is "auto" or "en-IN" ? FollowUpLanguage(text, previous) ?? detected : detected;

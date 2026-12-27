@@ -17,7 +17,7 @@ internal static class GuestSessions
 
     public static void UseGuests(this WebApplication app)
     {
-        var personalKey = app.Configuration["PersonalWorkspaceKey"];
+        var personalKey = app.Configuration.GetValue("GuestOnly", true) ? null : app.Configuration["PersonalWorkspaceKey"];
         app.Use(async (context, next) =>
         {
             if (!context.Request.Path.StartsWithSegments("/api"))

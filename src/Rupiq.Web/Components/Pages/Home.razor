@@ -30,10 +30,6 @@
             <div class="demo-notice" data-sample>
                 <span><strong>Sample data only</strong> · Expires after 24 hours</span>
                 <button class="link" @onclick="OpenReset">Reset sample workspace</button>
-                @if (!Clients.GuestOnly)
-                {
-                    <button class="link" @onclick="ReturnToPersonal">Back to personal</button>
-                }
             </div>
         }
         @if (section == "Inbox")

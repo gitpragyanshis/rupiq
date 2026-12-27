@@ -3,7 +3,7 @@ using Rupiq.AI.Workflows;
 using Rupiq.Contracts;
 
 internal sealed record ConversationRoute(ChatRequest? Request, ReadPlan? Reads = null, ShoppingPrompt? Prompt = null,
-    ConversationAnswer? Immediate = null)
+    ConversationAnswer? Immediate = null, string? SelectedItem = null)
 {
     public static implicit operator ConversationRoute(ConversationAnswer answer) => new(null, Immediate: answer);
 }

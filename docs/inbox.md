@@ -49,6 +49,16 @@ flowchart TD
 - Set `Demo.MaxInboxBatches` in the API settings (default 2 per workspace, range 0–10) and `Sarvam.ConfidenceThresholds.PrismInbox` (default 0.70).
 - Identical files reuse the existing bill by SHA-256 per user. A unique payment or invoice reference with matching merchant, date and amount links automatically. Conflicting references, equal amounts on the same day, or similar merchants with the same amount up to three days apart can require review. A PostgreSQL transaction lock serializes writes per user. Only booked expenses feed dashboard and chat totals.
 
+### Reconciliation order
+
+[Reconciliation](../src/Rupiq.Api/Reconciliation.cs) loads candidates from the active ledger. Manual entries, reviewed bills and inbox purchases all use the same [chain of responsibility](../src/Rupiq.Api/Reconciliation/ReconciliationChain.cs). The first handler that returns a decision stops the chain.
+
+1. **Exact reference** links a single referenced expense when the merchant, date and amount agree. This takes precedence over a manual choice. Multiple records pointing to one expense still count as one reference match.
+2. **Explicit choice** links a selected candidate or accepts a distinct purchase. An ID outside the candidate list stops the request without a write.
+3. **Possible duplicate** sends any remaining candidates for review. A similar name or matching amount alone cannot authorize a link.
+
+With no decision and no candidates, Rupiq creates a new expense. Only the caller applies the decision under the ledger lock. The handlers do no I/O and never call a model. File reuse is a separate upload check before transaction details are available.
+
 ## Receipt processing
 
 1. [Configure the API key](local-development.md#3-use-your-own-sarvam-api-key) for automatic extraction, or choose manual entry after uploading.

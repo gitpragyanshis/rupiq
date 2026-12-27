@@ -405,6 +405,53 @@ public class ReceiptItemTests
     }
 
     [PostgreSqlFact]
+    public async Task SharedInvoiceNumberCannotAutoLinkAfterMerchantFiltering()
+    {
+        var connection = Environment.GetEnvironmentVariable("RUPIQ_TEST_POSTGRES");
+        var options = new DbContextOptionsBuilder<RupiqDbContext>().UseNpgsql(connection, pg => pg.UseVector()).Options;
+        await using var db = new RupiqDbContext(options);
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var owner = Guid.NewGuid();
+        await db.SetAuditActorAsync("integration-test");
+        db.Users.Add(new()
+        {
+            Id = owner,
+            DisplayName = "Reconciliation test"
+        });
+        await db.SaveChangesAsync();
+        var purchase = Sahu().Expense;
+        Rupiq.Core.TransactionSource Invoice(CreateExpense expense)
+        {
+            var source = Reconciliation.Observe(owner, expense, "Bill");
+            source.Reference = "invoice:123";
+            return source;
+        }
+
+        foreach (var request in new[] { purchase, purchase with { Merchant = "Another shop", AmountMinor = purchase.AmountMinor + 1 } })
+        {
+            var source = Invoice(request);
+            var created = await Reconciliation.Apply(db, source, null, default);
+            Assert.NotNull(created.Item);
+            Assert.False(source.Linked);
+            db.TransactionSources.Add(source);
+            await db.SaveChangesAsync();
+        }
+
+        var pending = Invoice(purchase);
+        var review = await Reconciliation.Apply(db, pending, null, default);
+        Assert.Null(review.Item);
+        var match = Assert.Single(review.Matches);
+        Assert.Null((await Reconciliation.Apply(db, pending, Guid.NewGuid(), default)).Item);
+        Assert.Null(pending.ExpenseId);
+        Assert.False(db.ChangeTracker.HasChanges());
+        var confirmed = await Reconciliation.Apply(db, pending, match.Id, default);
+        Assert.Equal(match.Id, confirmed.Item!.Id);
+        Assert.True(pending.Linked);
+        Assert.Equal(2, await db.Expenses.CountAsync(e => e.UserId == owner));
+        await tx.RollbackAsync();
+    }
+
+    [PostgreSqlFact]
     public async Task PostgresLinksItemizedReceiptOnceWithinOwner()
     {
         var connection = Environment.GetEnvironmentVariable("RUPIQ_TEST_POSTGRES");

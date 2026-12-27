@@ -1,4 +1,5 @@
 using Rupiq.Contracts;
+using System.Text.RegularExpressions;
 
 namespace Rupiq.AI.Workflows;
 
@@ -12,13 +13,40 @@ public sealed partial class SpendingTools
     private static long RecordedTotal(ExpenseItem[] rows, string item) => item.Length == 0 ? rows.Sum(x => x.AmountMinor) :
         rows.SelectMany(e => ReceiptLine.Validate(e.Items, e.AmountMinor)).Where(x => ProductMatches(x, item)).Sum(x => x.AmountMinor);
 
+    // Preserve script marks and word boundaries. A named item may be part of a longer
+    // receipt label, but "tea" must never count "steak" or "teapot".
+    private static string Words(string value) =>
+        Regex.Replace(value.Normalize().ToLowerInvariant(), @"[^\p{L}\p{M}\p{Nd}]+", " ").Trim();
+
     private static bool ProductMatches(ReceiptLine line, string item)
     {
+        if (item == "")
+        {
+            return true;
+        }
+        var phrase = Words(item);
         var key = MerchantKey(item);
-        return item == "" || key.Length > 0 && (MerchantKey(line.Name) == key || line.Alias != null && MerchantKey(line.Alias) == key);
+        bool MatchesName(string name) => MerchantKey(name) == key ||
+            (phrase.Length >= 2 && $" {Words(name)} ".Contains($" {phrase} ", StringComparison.Ordinal));
+        return key.Length > 0 && (MatchesName(line.Name) || line.Alias != null && MatchesName(line.Alias));
     }
 
-    private async Task<string> Purchases(ExpenseItem[] rows, SpendingFilter filter, CancellationToken ct)
+    internal async Task<string> SelectedItem(string label, CancellationToken ct)
+    {
+        if (Memory.Filter is not { View: "items" } prior || !Memory.ItemLabels.Contains(label))
+        {
+            return Clarify;
+        }
+        var rows = await Items(prior.From, prior.Through, prior.Category, prior.Merchant, ct, true);
+        var selection = prior with
+        {
+            Item = label
+        };
+        Memory.Filter = selection;
+        return await Purchases(rows, selection, ct, exact: true);
+    }
+
+    private async Task<string> Purchases(ExpenseItem[] rows, SpendingFilter filter, CancellationToken ct, bool exact = false)
     {
         if (OriginalText is not null && filter.Item.Length > 0)
         {
@@ -42,9 +70,14 @@ public sealed partial class SpendingTools
         var label = Filter(filter.Category, filter.Merchant) + filter.Item + " " + period;
         var ordered = rows.OrderByDescending(x => x.SpentOn).ThenBy(x => x.Id).ToArray();
         var lines = ordered.SelectMany(e => ReceiptLine.Validate(e.Items, e.AmountMinor)
-            .Where(line => ProductMatches(line, filter.Item)).Select(line => (Expense: e, Line: line))).ToArray();
+            .Where(line => exact ? (line.Alias ?? line.Name).Normalize().Trim().Equals(filter.Item, StringComparison.OrdinalIgnoreCase)
+                : ProductMatches(line, filter.Item)).Select(line => (Expense: e, Line: line))).ToArray();
         if (lines.Length == 0)
         {
+            if (exact)
+            {
+                return Render("No matching recorded items in that period.", label.Trim());
+            }
             if (ordered.Length == 0 || filter.Item.Length > 0)
             {
                 return await Missing(filter, ct, ordered.Any(e => ReceiptLine.Validate(e.Items, e.AmountMinor).Length == 0));
@@ -58,6 +91,17 @@ public sealed partial class SpendingTools
         if (filter.Item.Length > 0)
         {
             var matches = lines.Take(filter.Limit).Select(x => $"{x.Expense.SpentOn:dd MMM yyyy} · {x.Expense.Merchant} · {x.Line.Name} · {Money(x.Line.AmountMinor)}");
+            if (Style is { } style)
+            {
+                var names = lines.Select(x => x.Line.Alias ?? x.Line.Name).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToArray();
+                var stores = lines.Select(x => x.Expense.Merchant).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToArray();
+                var subject = names.Length == 1 ? names[0] : filter.Item;
+                var location = stores.Length == 1 ? $" · {stores[0]}" : "";
+                var when = style.Period(filter.From, filter.Through, today, ReplyLanguage);
+                var caveat = incomplete ? " " + PurchaseSummary.Incomplete(ReplyLanguage) : "";
+                return Say($"{subject}{location} — " + string.Format(style.Spent, when, total) + caveat,
+                    $"{label.Trim()}\n" + string.Join("\n", matches));
+            }
             return Render(incomplete ? "Here’s what I found on the itemized receipts. Some receipts lack details." : "Here’s what you spent on this item.",
                 $"{label.Trim()}\nΣ {total}\n" + string.Join("\n", matches));
         }
@@ -68,9 +112,11 @@ public sealed partial class SpendingTools
             {
                 Name = PurchaseSummary.Name(g.Key, ReplyLanguage),
                 Original = g.First().Line.Name,
+                Key = g.Key,
                 Amount = g.Sum(x => x.Line.AmountMinor),
                 Count = g.Select(x => x.Expense.Id).Distinct().Count()
             }).OrderByDescending(x => x.Amount).ThenBy(x => x.Name, StringComparer.Ordinal).ToArray();
+        Memory.ItemLabels = products.Take(filter.Limit).Select(p => p.Key).ToArray();
         var breakdown = products.Take(filter.Limit).Select(x =>
             (x.Name == x.Original ? x.Name : $"{x.Name} / {x.Original}") + $" · {Money(x.Amount)}" + (x.Count > 1 ? $" · 🧾 {x.Count}" : ""));
         var merchant = ordered.Select(x => x.Merchant).Distinct().Take(2).ToArray();
@@ -102,7 +148,7 @@ public sealed partial class SpendingTools
         var label = Filter(filter.Category, filter.Merchant) + filter.Item + " " + Period(filter.From, filter.Through);
         if (filter.Merchant.Length > 0 || filter.Item.Length > 0 || filter.Category.Length > 0)
         {
-            var history = await Items(today.AddYears(-1), today, filter.Category, filter.Merchant, ct);
+            var history = await Items(today.AddYears(-1), today, filter.Category, filter.Merchant, ct, filter.View == "items");
             foreach (var expense in history.OrderByDescending(e => e.SpentOn).ThenBy(e => e.Id))
             {
                 if (expense.SpentOn >= filter.From && expense.SpentOn <= filter.Through)

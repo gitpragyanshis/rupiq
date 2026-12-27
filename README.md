@@ -104,7 +104,7 @@ Amounts are calculated in integer paise. The application checks references, merc
 
 | Check | Observed result |
 | --- | --- |
-| Offline regression suite | 291 tests passed |
+| Offline regression suite | 295 tests passed |
 | Live Sarvam 105B routing | One combined wishlist, coupon and spending request per locale selected all three reads in 23 of 23 locales |
 | Voice workflow | Synthetic audio exercised the same three reads in all 11 playback languages, verified in Aspire |
 | One live shopping request | Local preview after 1.85 seconds and final response after 17.28 seconds |

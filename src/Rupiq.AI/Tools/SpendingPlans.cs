@@ -33,6 +33,9 @@ public sealed class SpendingContext
     {
         get; set;
     }
+    public bool HasItemLabels => ItemLabels.Length > 0;
+    public void ClearItemLabels() => ItemLabels = [];
+    internal string[] ItemLabels { get; set; } = [];
     internal SpendingFilter? Filter
     {
         get; set;
@@ -114,7 +117,7 @@ public sealed partial class SpendingTools
         var through = filter?.Through ?? today;
         category = filter?.LeadingCategory ?? filter?.Category ?? category;
         merchant = filter?.Merchant ?? merchant;
-        var rows = await Items(from, through, category, merchant, ct);
+        var rows = await Items(from, through, category, merchant, ct, filter?.View == "items");
         if (rows.Length == 0)
         {
             return "No matching expenses.";

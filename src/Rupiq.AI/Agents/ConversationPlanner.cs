@@ -33,6 +33,9 @@ public sealed class ConversationPlanner(HttpClient client)
         Use prior turns to resolve references, yes/no, corrections, preferences and period changes. Allow topic switches.
         For next_turn return action and detail. Use empty detail unless specified. Never answer, calculate, invent facts or request private identifiers.
         proceed: spending, receipts, comparisons, saving goals or advice with enough context for local tools.
+        Past spending on an item at a shop or cafe always uses next_turn proceed, even for short or
+        translated follow-ups. The ledger can search partial item and merchant names. Do not echo the
+        question or ask for a variant. Never infer coupons, wishlist or insights from a confirmation.
         Missing dates have a default. A breakdown uses the previous lookup. Never ask again for known information.
         ask: genuinely ambiguous intent or a necessary missing detail. Detail is ONE short specific follow-up question in
         the reply language, no numbers, links, prices or advice. For vague saving requests distinguish a goal from reducing spending.
@@ -47,22 +50,59 @@ public sealed class ConversationPlanner(HttpClient client)
         Never decide eligibility, discounts or prices.
         cancel: stop a shopping flow.
         For a Shopping context, choose: detail is the one-based index of a supplied choice matching the reply.
-        browse: any available models. refine: detail is a short feature or variant copied verbatim from the latest message.
+        browse: any available models. For offer_browse, a confirmation in any language means browse with empty detail. refine: detail is a short feature or variant copied verbatim from the latest message.
         retry: check the same product again. cheaper: look for a lower price on the same product.
         If unsure which option is meant ask a question. Do not turn a confirmation into a receipt lookup.
         """;
 
-    private static readonly JsonSerializerOptions PromptJson = new()
+    internal static readonly JsonSerializerOptions PromptJson = new()
     {
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
+    public static bool ConfirmsEcho(ChatTurn pending, string reply) =>
+        !pending.SmartBuy && IsEcho(pending.Question, pending.Answer) && Affirms(reply);
+
+    private static bool Affirms(string reply) =>
+        Regex.IsMatch(reply.Trim(), @"^(?:yes|yes please|yeah|yep|ok|okay|sure|han|haan|हाँ|हां|हो|हँ|हय|हौ|हांजी|आम्|हांय|হয়|হ্যাঁ|হয়|હા|ಹೌದು|അതെ|ହଁ|ହାଁ|ਹਾਂ|ஆம்|ஆமாம்|అవును|ہاں|ها|آ|ꯍꯣꯌ|ᱦᱚᱭ)[.!।۔]?$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static bool IsEcho(string question, string detail)
+    {
+        static string Normalize(string text) => Regex.Replace(text.Normalize(), @"[^\p{L}\p{M}\p{N}]", "");
+        var answer = Normalize(detail);
+        return answer.Length >= 8 && Normalize(question).EndsWith(answer, StringComparison.OrdinalIgnoreCase);
+    }
+
     public async Task<NextTurn> Decide(ChatRequest request, SpendingContext memory, CancellationToken ct, IReadOnlyDictionary<string, string>? couponStores = null)
     {
+        if (request.ReceiptId == null && SpendingShortcuts.IsPurchaseList(request.Question))
+        {
+            // This shortcut matches full English questions, even after a different language.
+            return new("proceed", Language: request.Language == "auto" ? "en-IN" : request.Language);
+        }
+        if (request.ReceiptId == null && memory.ItemLabels.Length == 0 && SpendingShortcuts.IsItemLookup(request.Question))
+        {
+            return new("proceed", Language: request.Language);
+        }
+        if (request.ReceiptId == null && memory.Shopping?.Plan?.Action == "offer_browse" && Affirms(request.Question))
+        {
+            return new("browse", Language: request.Language);
+        }
         var fallback = new NextTurn("unavailable");
         if (client.BaseAddress != SarvamBills.Endpoint || !client.DefaultRequestHeaders.Contains("api-subscription-key"))
         {
             return fallback;
+        }
+        if (request.ReceiptId == null && memory.Shopping == null && memory.ItemLabels.Length > 0 &&
+            memory.Filter is { View: "items" } scope &&
+            await ItemFollowUp.Select(client, request, scope, memory.ItemLabels, ct) is { } item)
+        {
+            return item;
+        }
+        if (request.ReceiptId == null && SpendingShortcuts.IsItemLookup(request.Question))
+        {
+            return new("proceed", Language: request.Language);
         }
         var input = new
         {
@@ -109,6 +149,10 @@ public sealed class ConversationPlanner(HttpClient client)
             if (!ChatLanguages.All.ContainsKey(language) || (request.ReceiptId != null && action is not ("ask" or "proceed")))
             {
                 return fallback;
+            }
+            if (action == "ask" && memory.Shopping == null && IsEcho(request.Question, detail))
+            {
+                return new("proceed", Language: language);
             }
             var valid = action switch
             {

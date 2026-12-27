@@ -12,7 +12,7 @@ public sealed class SpendingChat(HttpClient client, SarvamSettings? configuratio
     private readonly SarvamSettings settings = configuration ?? SarvamSettings.Default;
 
     public async Task<(string Language, IAsyncEnumerable<string> Stream)> Localized(
-        ChatRequest request, SpendingTools tools, CancellationToken ct)
+        ChatRequest request, SpendingTools tools, CancellationToken ct, string? selectedItem = null)
     {
         tools.Spellings = (merchant, token) => MerchantSpellings.Get(client, settings.Models.ToolCalling, merchant, token);
         var languages = new LanguageService(client, settings);
@@ -23,6 +23,22 @@ public sealed class SpendingChat(HttpClient client, SarvamSettings? configuratio
             language = ChatLanguages.FollowUpLanguage(request.Question, previous) ?? "auto";
         }
         tools.ReplyLanguage = language == "auto" ? "en-IN" : language;
+        if (selectedItem != null)
+        {
+            if (language == "auto")
+            {
+                language = await languages.Detect(request.Question, ct);
+            }
+            tools.ReplyLanguage = language;
+            tools.Memory.LastLanguage = language;
+            tools.SeparateFacts = language != "en-IN";
+            var summary = await tools.SelectedItem(selectedItem, ct);
+            if (language == "en-IN" || tools.LocalizedReply)
+            {
+                return (language, Single(summary));
+            }
+            return await TranslateReply(languages, tools, summary, language, ct);
+        }
         if (language == "en-IN" || !languages.Enabled)
         {
             if (!languages.Enabled && language is not ("auto" or "en-IN"))
@@ -74,6 +90,12 @@ public sealed class SpendingChat(HttpClient client, SarvamSettings? configuratio
         {
             return (language, Single(prose));
         }
+        return await TranslateReply(languages, tools, prose, language, ct);
+    }
+
+    private static async Task<(string Language, IAsyncEnumerable<string> Stream)> TranslateReply(
+        LanguageService languages, SpendingTools tools, string prose, string language, CancellationToken ct)
+    {
         try
         {
             var translated = await languages.Translate(prose, "en-IN", language, ct);

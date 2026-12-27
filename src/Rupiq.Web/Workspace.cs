@@ -38,6 +38,7 @@ public sealed class Workspace(IHttpClientFactory factory, IConfiguration configu
 
     public static void Configure(WebApplication app)
     {
+        var guestOnly = app.Configuration.GetValue("GuestOnly", true);
         const string cookie = "rupiq.guest";
         var protector = app.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector(cookie);
         app.Use(async (context, next) =>
@@ -52,7 +53,7 @@ public sealed class Workspace(IHttpClientFactory factory, IConfiguration configu
             if (generate || request.Path == "/" || request.Path == "/voice/turn")
             {
                 var workspace = context.RequestServices.GetRequiredService<Workspace>();
-                bool shared = IsShared(request);
+                bool shared = guestOnly || IsShared(request);
                 if (!generate && !shared && request.Query["sample"] != "1")
                 {
                     workspace.GuestOnly = false;

@@ -7,7 +7,7 @@ using Rupiq.Infrastructure.Data;
 // Request-scoped reads. No write endpoints, refresh operations or model-supplied workspace IDs.
 internal sealed class ReadTools(Guid owner, bool sample, IDbContextFactory<RupiqDbContext> factory, DealFinder finder, DateOnly today)
 {
-    internal sealed record Result(string Summary, string Details, decimal? Cost, bool Refine, string[] Models);
+    internal sealed record Result(string Summary, string Details, decimal? Cost, bool Refine, string[] Models, bool OfferBrowse = false);
 
     // Each branch owns one result slot and a separate context. Only the join reads the slots.
     private (Coupon Coupon, string Body)[] rows = [];
@@ -103,7 +103,7 @@ internal sealed class ReadTools(Guid owner, bool sample, IDbContextFactory<Rupiq
         {
             return new(string.Join("\n", summaries), "", null, false, []);
         }
-        return new(string.Join("\n", summaries), string.Join("\n\n", details), search?.Best?.KnownCost, search?.Refine == true, search?.Models ?? []);
+        return new(string.Join("\n", summaries), string.Join("\n\n", details), search?.Best?.KnownCost, search?.Refine == true, search?.Models ?? [], search?.Listings is { Length: 0 });
     }
 
     internal static string Describe(WishCard wish)

@@ -363,4 +363,35 @@ public class ConversationFlowTests
         Assert.Equal("Tent Peak", selected.Product);
         Assert.Equal(previous.Limit, selected.Limit);
     }
+
+    [Fact]
+    public async Task SingleSearchSpeaksTheHeadlineAndOffersScopedBrowsing()
+    {
+        using var client = new HttpClient();
+        using var store = new ConversationStore();
+        var options = new DbContextOptionsBuilder<RupiqDbContext>().Options;
+        await using var db = new RupiqDbContext(options);
+        var flow = new ConversationFlow(new(client), new(client), new(client), new(client), store,
+            new Ledger(), db, new(client, new ConfigurationBuilder().Build()), new InboxExtractionTests.Factory(options));
+        var memory = new SpendingContext();
+        var prompt = new ShoppingPrompt("Samsung TV", " under ₹30000");
+        var plan = new ReadPlan([ReadPlan.Products], prompt.Product, "");
+        var report = SmartBuy.CompareOffers([], [], default).Split('\n', 2);
+        var result = await flow.Present(plan, new(report[0], report[1], null, true, [], true), prompt, memory, "en-IN", default);
+        var answer = await result.Stream.SingleAsync();
+        Assert.Contains("available models?", SpeechRequest.FromReply(answer, result.Language).Text);
+        Assert.Equal(2, answer.Split("Bengaluru").Length);
+        Assert.Contains(ShoppingPrompt.Browse, result.Prompt!.Options);
+        foreach (var yes in new[] { "Yes", "हाँ", "ହଁ", "ಹೌದು", "ஆம்", "అవును", "ہاں", "হ্যাঁ" })
+        {
+            var turn = await new ConversationPlanner(client).Decide(new(yes, []), memory, default);
+            Assert.Equal("browse", turn.Action);
+            var next = ConversationFlow.Continue(memory.Shopping!, turn, null);
+            Assert.Equal("Samsung TV available models", next!.Product);
+            Assert.Equal(prompt.Limit, next.Limit);
+        }
+        var unavailable = await flow.Present(plan, new("Search unavailable", "", null, false, []), prompt, memory, "en-IN", default);
+        Assert.Equal("Search unavailable", await unavailable.Stream.SingleAsync());
+        Assert.Null(memory.Shopping!.Plan);
+    }
 }

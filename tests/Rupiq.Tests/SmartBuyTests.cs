@@ -12,6 +12,46 @@ public class SmartBuyTests
     static readonly DealFinder.Listing Listing = new("Apple AirPods 4", Url, 12900, BankOffer: "Bengaluru 10% off with HDFC");
     static readonly DealFinder.Evidence Source = new(Url, "Apple AirPods 4", ["Available in Bangalore. Buy now ₹12,900.00. Bengaluru 10% off with HDFC"], null);
 
+    [Theory]
+    [InlineData("Samsung TV", "Samsung OLED TV S90D")]
+    [InlineData("digital piano", "Yamaha Arius Digital Piano")]
+    [InlineData("coffee", "Lavazza Coffee 250g")]
+    public void DiscoveryIsSeparateFromPriceEvidence(string query, string model)
+    {
+        var merchant = Source with
+        {
+            Title = model,
+            Highlights = ["₹12900"]
+        };
+        var names = DealFinder.GroundModels(query, [model, model + " Fake", query], [merchant]);
+        Assert.Equal(model, Assert.Single(names));
+        Assert.Empty(DealFinder.GroundModels(query, [model], [merchant with { Url = "https://example.org/product" }]));
+        Assert.Empty(DealFinder.Validate([Listing with { Product = model }], [merchant], model, Today));
+        Assert.DoesNotContain("₹", SmartBuy.DescribeModels(names));
+        Assert.Contains("verified yet", SmartBuy.DescribeModels(names));
+    }
+
+    [Theory]
+    [InlineData("Bangalore", true)]
+    [InlineData("Bengaluru", true)]
+    [InlineData("Mumbai", false)]
+    [InlineData("", false)]
+    public async Task DiscoveryUsesOnlyCityScopedSources(string city, bool expected)
+    {
+        object[] events =
+        [
+            new { type = "tool-input-available", toolCallId = "s", toolName = "web_search", input = new { query = $"Camera {city}" } },
+            new { type = "tool-output-available", toolCallId = "s", output = new { results = new[] { Source with { Title = "Buy Camera Z50 at Reliance Digital", Highlights = null } } } },
+            new { type = "text-delta", delta = """{"models":["Camera Z99"]}""" },
+            new { type = "finish", finishReason = "stop" }
+        ];
+        using var stream = new StringReader(string.Join("\n", events.Select(e => "data: " + JsonSerializer.Serialize(e))));
+        string[] found = [];
+        var listings = await DealFinder.Parse(stream, "Camera", Today, default, discovery: names => found = names);
+        Assert.Empty(listings);
+        Assert.Equal(expected ? new[] { "Camera Z50" } : Array.Empty<string>(), found);
+    }
+
     [Fact]
     public void DiscoveryRequiresMerchantEvidenceEvenWithoutModelCodes()
     {
@@ -457,7 +497,7 @@ public class SmartBuyTests
             Assert.False(json.TryGetProperty("history", out _));
             object[] events =
             [
-                new { type = "tool-input-available", toolCallId = "search", toolName = "web_search" },
+                new { type = "tool-input-available", toolCallId = "search", toolName = "web_search", input = new { query = "AirPods 4 Bengaluru" } },
                 new { type = "tool-output-available", toolCallId = "search", output = new { results = new[] { Source } } },
                 new { type = "start-step" },
                 new { type = "text-delta", delta = JsonSerializer.Serialize(new { listings = new[] { Listing } }) },

@@ -7,6 +7,7 @@
         <h2>Wishlist &amp; price alerts</h2>
         <button class="link" @onclick="Open">View all →</button>
     </div>
+    <SearchLocation />
     @if (error != "")
     {
         <p role="alert">@error <button class="link" disabled="@busy" @onclick="() => Load()">Reload wishlist</button></p>

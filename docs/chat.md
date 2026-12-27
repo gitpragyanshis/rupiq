@@ -29,6 +29,10 @@ Voice and translation requests can incur charges. Audio goes to the provider for
 
 ### Find receipt items
 
+Ask “What did I buy at Myntra this month?” and then “How much for socks?” If the report includes both ankle socks and cotton socks, choose one to narrow the total. You can switch languages or use voice in the same chat.
+
+Sarvam 105B matches the follow-up to a displayed item by name, translation or transliteration. Rupiq checks the selection and sums matching receipt lines in paise within the original merchant, category and date filters. Purchases without line items cannot contribute to an item total. This lookup needs no vector index.
+
 Start a fresh simulated inbox batch. In the first batch, look for **ସାହୁ ଷ୍ଟୋର** (Sahu Store). Its receipt includes rice (₹450), milk (₹80.50) and mustard oil (₹320). The purchase is dated yesterday. If today is the first of a month, look in the previous month. **Transactions** lets you search by merchant, category, product name or an available English product alias. Expand a receipt to see its items.
 
 Try these questions in chat or voice.

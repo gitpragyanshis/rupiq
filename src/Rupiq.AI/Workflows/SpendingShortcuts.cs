@@ -198,6 +198,23 @@ internal static class SpendingShortcuts
 
     private static bool IsFollowUp(string text) => text is "" or "and" or "what about" or "how about";
 
+    internal static bool IsPurchaseList(string question)
+    {
+        var text = Normalize(InboxText.NormalizeDigits(question));
+        var period = Period.Match(text);
+        return PurchaseQuestion.IsMatch(period.Success ? text[..period.Index] : text) &&
+            !Regex.IsMatch(text, @"\b(and|also|since|between|before|after|during|last|coupon[s]?|offers?|wishlist|compare)\b");
+    }
+
+    internal static bool IsItemLookup(string question)
+    {
+        var text = Normalize(InboxText.NormalizeDigits(question));
+        var period = Period.Match(text);
+        var query = Parse(period.Success ? text[..period.Index] : text);
+        return query is { View: "items", Item.Length: > 0 } &&
+            !Regex.IsMatch(text, @"\b(and|also|coupon[s]?|offers?|wishlist|compare)\b");
+    }
+
     private static Query? Parse(string text)
     {
         if (text is "what did i buy" or "what did we buy" or "what did i purchase" or "what did we purchase")

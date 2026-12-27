@@ -22,7 +22,8 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
         var tools = new ReadTools(ledger.Id, ledger.Sample, factory, finder, DateOnly.FromDateTime(DateTime.Today));
         return WorkflowTrace.Measure("workflow.conversation", () => ConversationWorkflow.Run(request,
             (input, token) => Route(input, receipt, memory, token),
-            (input, token) => Spend(input, receipt, memory, token),
+            // Spending can stream after the workflow executor has disposed its token.
+            (input, _) => Spend(input, receipt, memory, ct),
             (input, token) => Finish(input, memory, tools, token), tools, capture, ct, preview == null ? null : async (route, token) =>
             {
                 var local = tools.Combine(route.Reads!, route.Request!.Question, route.Prompt, preview: true);
@@ -45,9 +46,27 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
                 History = request.History.Append(pending).TakeLast(6).ToArray()
             };
         }
+        if (memory.Shopping == null && memory.PendingReceipt == request.ReceiptId &&
+            memory.PendingQuestion is { } clarification && ConversationPlanner.ConfirmsEcho(clarification, request.Question))
+        {
+            memory.PendingQuestion = null;
+            return new ConversationRoute(request with
+            {
+                Question = clarification.Question,
+                Language = request.Language == "auto" ? clarification.Language : request.Language
+            });
+        }
         memory.PendingQuestion = null;
         memory.PendingReceipt = request.ReceiptId;
         var text = request.Question.Trim();
+        if (request.Language == "auto" && (memory.HasItemLabels || memory.Shopping != null) &&
+            ChatLanguages.DominantScriptLanguage(text) is { } detected)
+        {
+            request = request with
+            {
+                Language = detected
+            };
+        }
         var previous = receipt == null ? memory.Shopping : null;
         var language = request.Language == "auto" ? ChatLanguages.FollowUpLanguage(text, memory.LastLanguage) ?? "auto" : request.Language;
         var prompt = receipt == null ? ShoppingPrompt.Parse(text) : null;
@@ -55,6 +74,10 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
         ReadPlan? reads = null;
         var pendingReads = memory.PendingReads;
         memory.PendingReads = null;
+        if (prompt != null)
+        {
+            memory.ClearItemLabels();
+        }
         if (prompt == null)
         {
             var choice = previous?.Options.FirstOrDefault(x => x.Equals(text, StringComparison.OrdinalIgnoreCase));
@@ -69,6 +92,17 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
             if (decision.Language != "auto")
             {
                 language = decision.Language;
+            }
+            if (decision.Action == "item")
+            {
+                return new ConversationRoute(request with
+                {
+                    Language = language
+                }, SelectedItem: decision.Detail);
+            }
+            if (decision.Action != "ask")
+            {
+                memory.ClearItemLabels();
             }
             if (decision.Action == "ask")
             {
@@ -131,7 +165,10 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
             }
             else if (previous != null && decision.Action == "unavailable")
             {
-                return await Reply("I couldn’t interpret that reply. Select a model or start a new search.", language, previous, ct);
+                memory.PendingReads = pendingReads;
+                var question = previous.Models.Length > 0 ? "Which listed model should I compare? Reply with its number."
+                    : previous.Plan?.Question ?? "Which model or feature should I look for?";
+                return await Reply(question, language, previous, ct);
             }
         }
         if (prompt == null && reads == null)
@@ -155,22 +192,21 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
         if (prompt != null && !direct && !prompt.Product.EndsWith(" available models", StringComparison.OrdinalIgnoreCase))
         {
             var plan = await WorkflowTrace.Measure("agent.product_discovery", () => discovery.Plan(new(prompt.Product, language), ct));
-            if (plan.Action == "ask" || (plan.Action == "unavailable" && prompt.NeedsDetails))
+            if (plan.Action == "ask")
             {
                 var asking = prompt with
                 {
-                    Plan = plan.Action == "ask" ? plan : new("ask", "Which features matter most?", [])
+                    Plan = plan
                 };
                 memory.PendingReads = reads;
                 memory.Shopping = asking;
                 memory.LastKnownCost = null;
-                if (plan.Action == "unavailable")
-                {
-                    return await Reply(asking.Question, language, asking, ct);
-                }
                 return new ConversationAnswer(language, new[] { asking.Question }.ToAsyncEnumerable(), true, asking);
             }
-            if (plan.Action == "browse" || prompt.Explore)
+            // A short family name can be misclassified as exact. Explicit model selections bypass this step.
+            var family = prompt.NeedsDetails && !prompt.Product.Any(char.IsDigit) &&
+                !ShoppingPrompt.WantsLatest(prompt.Product) && prompt.Product.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 2;
+            if (plan.Action == "browse" || prompt.Explore || family || (plan.Action == "unavailable" && prompt.NeedsDetails))
             {
                 prompt = ShoppingPrompt.Parse("Smart Buy: " + prompt.BrowseQuery()) ?? prompt;
             }
@@ -185,7 +221,7 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
     private async Task<ConversationAnswer> Spend(ConversationRoute route, ReceiptFacts? receipt, SpendingContext memory, CancellationToken ct)
     {
         var tools = new SpendingTools(new ChatEndpoints.LedgerReader(db, ledger.Id), DateOnly.FromDateTime(DateTime.Today), receipt, memory);
-        var result = await spending.Localized(route.Request!, tools, ct);
+        var result = await spending.Localized(route.Request!, tools, ct, route.SelectedItem);
         return new(result.Language, result.Stream);
     }
 
@@ -195,14 +231,21 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
         var prompt = route.Prompt;
         var reads = route.Reads!;
         var output = tools.Combine(reads, route.Request.Question.Trim(), prompt);
+        return await Present(reads, output, prompt, memory, language, ct);
+    }
+
+    internal async Task<ConversationAnswer> Present(ReadPlan reads, ReadTools.Result output, ShoppingPrompt? prompt,
+        SpendingContext memory, string language, CancellationToken ct)
+    {
         memory.LastKnownCost = output.Cost;
         memory.Shopping = prompt == null ? null : prompt with
         {
-            Models = output.Models
+            Models = output.Models,
+            Plan = output.OfferBrowse ? new("offer_browse", output.Summary.Split('\n')[0], []) : null
         };
         memory.PendingReads = output.Refine ? reads : null;
         var followUp = output.Refine ? memory.Shopping : null;
-        if (reads.Names.Length == 1 && !reads.Names.Contains(ReadPlan.Insights) && !reads.Names.Contains(ReadPlan.Wishes))
+        if (reads.Names is [ReadPlan.Coupons])
         {
             return await Reply(output.Details, language, followUp, ct);
         }

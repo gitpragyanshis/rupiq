@@ -4,6 +4,7 @@ namespace Rupiq.Contracts;
 
 public sealed record ShoppingPrompt(string Product, string Limit)
 {
+    public const string SearchCity = "Bengaluru";
     public const string Standard = "Apple AirPods 4";
     public const string Anc = "Apple AirPods 4 with Active Noise Cancellation";
     public bool AirPods => Product.Equals("AirPods 4", StringComparison.OrdinalIgnoreCase);

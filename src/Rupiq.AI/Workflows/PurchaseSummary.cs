@@ -30,6 +30,21 @@ internal static class PurchaseSummary
             ["ચોખા", "દૂધ", "દાળ", "ઘઉંનો લોટ", "સરસવનું તેલ", "કાજુ", "પનીર", "શાકભાજી", "ફળ"])
     };
 
+    public static string Incomplete(string language) => language switch
+    {
+        "od-IN" => "କିଛି ରସିଦରେ ଜିନିଷର ବିବରଣୀ ନାହିଁ।",
+        "hi-IN" => "कुछ रसीदों में सामान का विवरण नहीं है।",
+        "kn-IN" => "ಕೆಲವು ರಸೀದಿಗಳಲ್ಲಿ ವಸ್ತುಗಳ ವಿವರಗಳಿಲ್ಲ.",
+        "te-IN" => "కొన్ని రసీదుల్లో వస్తువుల వివరాలు లేవు.",
+        "ta-IN" => "சில ரசீதுகளில் பொருள் விவரங்கள் இல்லை.",
+        "ml-IN" => "ചില രസീതുകളിൽ സാധനങ്ങളുടെ വിവരങ്ങൾ ഇല്ല.",
+        "mr-IN" => "काही पावत्यांमध्ये वस्तूंचा तपशील नाही.",
+        "pa-IN" => "ਕੁਝ ਰਸੀਦਾਂ ਵਿੱਚ ਵਸਤੂਆਂ ਦਾ ਵੇਰਵਾ ਨਹੀਂ ਹੈ।",
+        "bn-IN" => "কিছু রসিদে পণ্যের বিবরণ নেই।",
+        "gu-IN" => "કેટલીક રસીદોમાં વસ્તુઓની વિગતો નથી.",
+        _ => "Some receipts lack item details."
+    };
+
     public static string Name(string name, string language)
     {
         var index = Array.FindIndex(Products, p => p.Equals(name, StringComparison.OrdinalIgnoreCase));

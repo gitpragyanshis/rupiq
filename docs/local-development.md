@@ -60,7 +60,9 @@ Aspire supplies the database, cache and storage connections. If port 5432 is occ
 
 Run `make run`. This checks prerequisites with `make doctor` and starts Aspire. Allow time for package and container image downloads on first launch.
 
-The local dashboard opens your personal ledger. Choose **Simulate email** or **Generate history** on **Overview** to use a separate sample workspace in that tab. **Back to personal** returns to your ledger. Sample expenses, inbox messages, receipts and chat stay separate. Use synthetic documents in the sample workspace. AI features can consume credits in both workspaces.
+The hackathon build defaults to guest-only mode, including on localhost. Each browser gets a sample workspace that expires after 24 hours. The API disables personal ledger access and the sample workspace has no personal workspace switch. Existing personal data stays intact. Use synthetic documents only. AI features can consume credits.
+
+For private development, set `GuestOnly=false` in both the web and API service configurations and restart both services. Shared web requests still use sample workspaces.
 
 1. Open the Aspire dashboard URL printed in the terminal.
 2. Wait for **seeder** to finish successfully and **api** and **web** to become healthy. The seeder applies migrations automatically.
@@ -80,7 +82,7 @@ If **Listen** or **Voice** is missing, check that the key is in `src/Rupiq.Api/a
 | Command | Purpose |
 | --- | --- |
 | `make` | Show all available commands |
-| `make run` | Start the personal dashboard with isolated simulations |
+| `make run` | Start the guest-only sample dashboard |
 | `make share` | Share an already running demo via Cloudflare Tunnel |
 | `make build` | Build the solution |
 | `make test` | Run tests |

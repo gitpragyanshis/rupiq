@@ -115,6 +115,15 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
         ReadPlan? reads = null;
         var pendingReads = memory.PendingReads;
         memory.PendingReads = null;
+        if (receipt == null && previous == null && memory.IsGoalRequest(text))
+        {
+            memory.ClearItemLabels();
+            memory.LastKnownCost = null;
+            return new ConversationRoute(request with
+            {
+                Language = request.Language == "auto" ? "en-IN" : request.Language
+            });
+        }
         if (prompt != null)
         {
             memory.ClearItemLabels();

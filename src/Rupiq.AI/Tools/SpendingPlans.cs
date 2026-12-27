@@ -9,6 +9,22 @@ internal sealed record PurchaseGoal(string Name, long Price, int Months, long Sa
 
 public sealed class SpendingContext
 {
+    // A complete calculator handoff already has a user-entered item and exact price.
+    internal static (string Product, decimal Price)? CalculatorGoal(string text)
+    {
+        var match = Regex.Match(text, @"^Help me save for ([^₹\r\n]{1,80}) costing ₹([0-9]{1,8}(?:\.[0-9]{1,2})?)$");
+        if (match.Success && !string.IsNullOrWhiteSpace(match.Groups[1].Value) &&
+            decimal.TryParse(match.Groups[2].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) &&
+            Inr.TryToPaise(value, out _))
+        {
+            return (match.Groups[1].Value.Trim(), value);
+        }
+        return null;
+    }
+
+    public bool IsGoalRequest(string text) => CalculatorGoal(text) != null ||
+        Goal is { Price: > 0, Months: 0 } && Regex.IsMatch(text, @"^[1-9][0-9]{0,2} months?$", RegexOptions.IgnoreCase);
+
     public ChatTurn? PendingQuestion
     {
         get; set;

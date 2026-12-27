@@ -23,6 +23,14 @@ Open the temporary link supplied by the presenter, or [run locally](#run-locally
 
 For the reconciliation demo, [follow a café payment through the inbox](docs/demo.md#reviewer-walkthrough). The simulator supplies the emails and attachments. Sarvam processes them using the configured API key. Simulations stay separate from the personal ledger.
 
+### Check spending, plan a purchase and log expenses
+
+- Open **Money Doctor** on Overview after loading sample history. It compares the same number of days in both months, flags possible recurring costs and shows the transactions behind each category. Pick a category and adjust the percentage to model a possible cut. The estimate rounds down to whole paise. Totals include every recorded day, even when the previous month was shorter.
+- Open **Can I afford it?** and enter Phone, ₹42,000 available, ₹12,000 in bills, ₹8,500 for other essentials, ₹5,000 protected savings and ₹25,000 price. The shortfall is ₹8,500. Choose **Compare within budget** to review a Smart Buy draft capped at ₹16,500, or **Plan savings** to draft a goal. The form resets when you leave Overview.
+- With Sarvam configured, choose **Chat → Log expenses by voice or text**. Select Odia, tap the composer microphone and say “ଚା ପାଇଁ ୫୦ ଟଙ୍କା ଆଉ ପେଟ୍ରୋଲ ପାଇଁ ୫୦୦ ଟଙ୍କା ଖର୍ଚ୍ଚ କଲି।” Check the digits in the transcript and send it. Review the suggested categories, then send “ପେଟ୍ରୋଲ ୪୫୦” to correct the amount. Check the revised ₹500 total and select **Read back**. **Confirm and save** writes the whole list. A potential duplicate blocks the entire batch. Cancel discards the draft. The separate hands-free call remains read-only.
+
+Voice drafts are for today only. Saaras transcribes audio and Sarvam 105B proposes labels and categories. Rupiq verifies the amounts against the transcript in order, assigns the date locally and applies corrections only when one exact item and one amount match. Enter digits manually if speech recognition spells out numbers. Use **Add expense** for other dates.
+
 ### Ask by text or voice
 
 <table>
@@ -42,7 +50,7 @@ In this sample, a 15% Swiggy coupon has a ₹299 minimum and a ₹150 cap. Ask *
 
 ## What we tested
 
-The December 27 run passed all 322 tests, including six PostgreSQL integration cases. To include those cases, set `RUPIQ_TEST_POSTGRES` to the connection string for an isolated, migrated test database with pgvector before running `dotnet test tests/Rupiq.Tests`. The tests simulate AI responses. Live extraction accuracy can vary.
+The latest local run passed all 330 tests, including seven PostgreSQL integration cases. To include those cases, set `RUPIQ_TEST_POSTGRES` to the connection string for an isolated, migrated test database with pgvector before running `dotnet test tests/Rupiq.Tests`. The tests simulate AI responses. Live extraction accuracy can vary.
 
 | Selected test suites | Passing cases | What to check |
 | --- | ---: | --- |
@@ -55,7 +63,7 @@ For a live check, [trace a sample payment](docs/demo.md#reviewer-walkthrough) an
 
 ## Where Sarvam AI fits
 
-Rupiq supports **23 chat languages** and **11 spoken reply languages**. Text and voice share the same conversation and read-only tools.
+Rupiq supports **23 chat languages** and **11 spoken reply languages**. Text and voice share the same conversation and read-only tools. Expense entry uses a separate review and confirmation step.
 
 | Sarvam capability | What it does in Rupiq |
 | --- | --- |

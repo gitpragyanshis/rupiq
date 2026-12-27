@@ -30,6 +30,25 @@ internal static class ChatEndpoints
             }
         });
         voice.MapGet("/enabled", (LanguageService service) => service.Enabled);
+        voice.MapPost("/draft", async Task<IResult> (ExpenseCommand command, ExpenseDrafts drafts,
+            LanguageService service, RupiqDbContext db, CancellationToken ct) =>
+        {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            if (!service.Enabled || command.Text is not { Length: > 0 and <= 2000 } ||
+                command.Pending is not { Length: <= 8 } || command.Pending.Any(x => x == null || !x.IsValid(today)))
+            {
+                return Results.BadRequest();
+            }
+            var categories = await db.Categories.Select(x => x.Name).ToArrayAsync(ct);
+            try
+            {
+                return Results.Ok(await drafts.Parse(command, categories, today, ct));
+            }
+            catch (Exception ex) when (ex is InvalidDataException or KeyNotFoundException or InvalidOperationException or System.Text.Json.JsonException)
+            {
+                return Results.UnprocessableEntity();
+            }
+        }).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(32000));
         voice.MapPost("/transcribe", Transcribe)
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(ChatLanguages.MaxAudioBytes));
         voice.MapPost("/speak", Speak)

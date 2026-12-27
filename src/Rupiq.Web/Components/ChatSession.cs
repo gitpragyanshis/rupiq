@@ -7,6 +7,7 @@ public sealed class ChatSession
 {
     public sealed class Thread
     {
+        public string InitialDraft { get; set; } = "";
         public Guid Id { get; } = Guid.NewGuid();
         public ShoppingPrompt? FollowUp
         {

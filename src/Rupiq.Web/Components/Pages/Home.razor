@@ -93,6 +93,7 @@
                         <button class="link" disabled="@starting" @onclick="() => tourHidden = true">Dismiss</button>
                     </section>
                 }
+                <MoneyTools Ask="PrepareQuestion" Through="month.AddDays(LastDay - 1)" Expenses="expenses" />
                 <div class="simulation" role="group" aria-label="Sample data tools">
                     <div class="simulation-actions">
                         <button @onclick="OpenEmails">
@@ -192,7 +193,7 @@
                             <p>You’ve spent <b>@Money(tip.AmountMinor)</b> on @tip.Category.ToLowerInvariant() this month.</p>
                             <div class="total">@Money(tip.SavingMinor)</div>
                             <small>Potential savings on a similar month with a 10% cut</small>
-                            <p>@tip.Suggestion</p>
+                            <p>Spending after the cut · @Money(tip.AmountMinor - tip.SavingMinor)</p>
                             <button class="link" @onclick="() => ReviewCategory(tip.Category)">Review @tip.Category.ToLowerInvariant() →</button>
                         }
                         else

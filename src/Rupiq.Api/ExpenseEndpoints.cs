@@ -50,6 +50,8 @@ internal static class ExpenseEndpoints
                     e.BillId == null && !db.TransactionSources.Any(s => s.ExpenseId == e.Id), ct), inbox.EmailCount);
         });
 
+        app.MapPost("/api/expenses/batch", SaveBatch);
+
         app.MapPost("/api/expenses", async Task<IResult> (CreateExpense request, Ledger ledger, RupiqDbContext db, CancellationToken ct) =>
         {
             if (!request.IsValid(DateOnly.FromDateTime(DateTime.Today)))
@@ -77,5 +79,32 @@ internal static class ExpenseEndpoints
             await transaction.CommitAsync(ct);
             return Results.Ok(expense);
         });
+    }
+
+    internal static async Task<IResult> SaveBatch(CreateExpense[] entries, Ledger ledger, RupiqDbContext db, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var categories = await db.Categories.Select(x => x.Name).ToArrayAsync(ct);
+        if (entries.Length is < 1 or > 8 || entries.Any(x => x == null || x.MatchId != null ||
+            !x.IsValid(today) || !categories.Contains(x.Category)))
+        {
+            return Results.BadRequest();
+        }
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await ledger.PrepareWriteAsync(db, ct);
+        foreach (var entry in entries)
+        {
+            var source = Reconciliation.Observe(ledger.Id, entry, "Manual");
+            var (expense, _) = await Reconciliation.Apply(db, source, null, ct);
+            if (expense == null)
+            {
+                return Results.Conflict(entry);
+            }
+            db.TransactionSources.Add(source);
+            // Make this row visible to duplicate checks within the same transaction.
+            await db.SaveChangesAsync(ct);
+        }
+        await transaction.CommitAsync(ct);
+        return Results.NoContent();
     }
 }

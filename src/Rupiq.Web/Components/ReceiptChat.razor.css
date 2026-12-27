@@ -112,3 +112,7 @@ button:disabled { opacity: .55; cursor: default; }
 .inline-review .attachment { margin: 0 0 12px; }
 .inline-review .receipt-panel { margin: 0; max-width: 640px; }
 .receipt-panel form { gap: 14px; }
+.expense-review { margin-top:12px; padding:16px; background:#f5f4ff; border-radius:14px; }
+.expense-review > div { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
+.expense-review span { flex:1; }
+.expense-review audio { max-width:100%; }

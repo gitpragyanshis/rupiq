@@ -123,6 +123,15 @@ public partial class Home
         }
     }
 
+    Task PrepareQuestion(string question)
+    {
+        Session.Active = new()
+        {
+            InitialDraft = question
+        };
+        return Navigate("Chat");
+    }
+
     Task Discuss(string summary)
     {
         Session.Active = new();

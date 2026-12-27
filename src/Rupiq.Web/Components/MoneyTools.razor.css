@@ -1,0 +1,8 @@
+.money-tools { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:14px; align-items:start; margin:16px 0; }
+.money-tools > details { background:white; border:1px solid var(--line); border-radius:18px; padding:18px; overflow-wrap:anywhere; }
+summary { cursor:pointer; font-weight:650; color:var(--accent); }
+small { display:block; color:var(--muted); font-weight:400; margin:5px 0 0 18px; }
+label { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin:12px 0; }
+input,select { width:9rem; padding:8px; border-radius:8px; border:1px solid #cbc8df; font:inherit; }
+.result { padding:14px; border-radius:12px; background:#eeebff; color:#403095; font-weight:600; }
+.sources { padding:10px 0; border-top:1px solid var(--line); max-height:230px; overflow:auto; }

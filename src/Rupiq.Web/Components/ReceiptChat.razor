@@ -27,7 +27,7 @@
     <h1>Chat</h1>
     @if (voiceEnabled)
     {
-        <VoiceCall @key="Session.Active.Id" Disabled="@busy" Thread="@Session.Active"
+        <VoiceCall @key="Session.Active.Id" Disabled="@(busy || expenseMode)" Thread="@Session.Active"
                    ReceiptId="@(current?.Stage is "Completed" or "AwaitingConfirmation" ? current.Id : null)"
                    OnTurn="RecordVoiceTurn" />
     }
@@ -67,14 +67,14 @@
                     <div class="suggestions">
                         @foreach (var option in prompt.Options)
                         {
-                            <button disabled="@(busy || draft.Length > 0)" @onclick="() => Ask(option)">@option</button>
+                            <button disabled="@(busy || expenseMode || draft.Length > 0)" @onclick="() => Ask(option)">@option</button>
                         }
                         @if (prompt.AirPods && prompt.Plan == null && prompt.Models.Length == 0)
                         {
-                            <button disabled="@(busy || draft.Length > 0)" @onclick='() => Ask("Standard")'>Standard</button>
-                            <button disabled="@(busy || draft.Length > 0)" @onclick='() => Ask("With ANC")'>With noise cancellation</button>
+                            <button disabled="@(busy || expenseMode || draft.Length > 0)" @onclick='() => Ask("Standard")'>Standard</button>
+                            <button disabled="@(busy || expenseMode || draft.Length > 0)" @onclick='() => Ask("With ANC")'>With noise cancellation</button>
                         }
-                        <button disabled="@(busy || draft.Length > 0)" @onclick="() => EditSearch(prompt)">@(prompt.AirPods ? "Other model" : "Edit search")</button>
+                        <button disabled="@(busy || expenseMode || draft.Length > 0)" @onclick="() => EditSearch(prompt)">@(prompt.AirPods ? "Other model" : "Edit search")</button>
                     </div>
                 }
                 @if (turn.SearchId is Guid resultId)
@@ -124,6 +124,52 @@
             <button class="link" disabled="@busy" @onclick="Detach">Close receipt</button>
         }
         <SearchLocation />
+        @if (voiceEnabled && current == null && staged == null && Session.Active.WaitingQuestion.Length == 0)
+        {
+            @if (!expenseMode)
+            {
+                <button disabled="@busy" @onclick="() => expenseMode = true">+ Log expenses by voice or text</button>
+            }
+            else
+            {
+                <section class="expense-review" aria-label="Expense preview">
+                    <strong>Log expenses · Nothing saved yet</strong>
+                    <p>Log up to eight expenses for today. Check the digits in your transcript before sending. Review each category. After preview, send one correction at a time using the exact item name and new amount.</p>
+                    @foreach (var entry in entries)
+                    {
+                        <div>
+                            <span>@entry.Merchant · @entry.SpentOn.ToString("dd MMM yyyy")</span>
+                            <select aria-label="Category for @entry.Merchant" disabled="@busy" value="@entry.Category"
+                                    @onchange="e => ChangeCategory(entry, e.Value?.ToString())">
+                                @foreach (var category in Categories)
+                                {
+                                    <option value="@category">@category</option>
+                                }
+                            </select>
+                            <strong>₹@Inr.ToRupees(entry.AmountMinor)</strong>
+                            <button disabled="@busy" @onclick="() => ReviewEntries(entries.Where(x => !ReferenceEquals(x, entry)).ToArray())">Remove</button>
+                        </div>
+                    }
+                    @if (entries.Length > 0)
+                    {
+                        @if (readback != null && ChatLanguages.CanSpeak(entryLanguage))
+                        {
+                            @if (ReferenceEquals(playing, readback))
+                            {
+                                <audio @key="readback" @ref="player" controls aria-label="Expense preview"></audio>
+                                <small @ref="playbackHint" role="status" hidden></small>
+                            }
+                            else
+                            {
+                                <button disabled="@busy" @onclick="() => Listen(readback)">▶ Read back</button>
+                            }
+                        }
+                        <button class="primary" disabled="@(busy || draft.Length > 0)" @onclick="SaveEntries">Confirm and save ₹@Inr.ToRupees(entries.Sum(x => x.AmountMinor))</button>
+                    }
+                    <button disabled="@busy" @onclick="ExitExpenses">Cancel</button>
+                </section>
+            }
+        }
         <div class="composer">
             @if (staged is not null)
             {
@@ -155,7 +201,7 @@
             @if (voiceEnabled)
             {
                 <small role="status">@voiceStatus</small>
-                @if (detectedLanguage is not null)
+                @if (detectedLanguage is not null && ChatLanguages.All.ContainsKey(detectedLanguage))
                 {
                     <small>@ChatLanguages.All[detectedLanguage] · Review the transcript before sending.</small>
                 }
@@ -175,17 +221,17 @@
                 <small class="hint">Smart Buy · Enter the exact model and optional budget. Leave out private details.</small>
             }
             <textarea @ref="message" dir="auto" aria-label="Message Rupiq" @bind:after="DraftEdited" rows="2"
-                placeholder="Ask Rupiq anything or type / for commands" maxlength="2000"
+                placeholder="@(expenseMode ? (entries.Length == 0 ? "Item and amount in rupees" : "Item and corrected amount") : "Ask Rupiq anything or type / for commands")" maxlength="2000"
                 disabled="@(busy || Session.Active.WaitingQuestion.Length > 0)" @bind="draft" @bind:event="oninput"></textarea>
             <div class="tools" @key="picker">
                 <span class="pick" title="Attach receipt">
                     <Glyph Name="Add" />
-                    <InputFile aria-label="Attach receipt" disabled="@(busy || staged != null || current != null)" accept="image/jpeg,image/png,application/pdf"
+                    <InputFile aria-label="Attach receipt" disabled="@(busy || expenseMode || staged != null || current != null)" accept="image/jpeg,image/png,application/pdf"
                         OnChange="e => Stage(e, false)" />
                 </span>
                 <span class="pick" title="Take a photo">
                     <Glyph Name="Camera" />
-                    <InputFile aria-label="Take a photo" disabled="@(busy || staged != null || current != null)" accept="image/jpeg,image/png" capture="environment"
+                    <InputFile aria-label="Take a photo" disabled="@(busy || expenseMode || staged != null || current != null)" accept="image/jpeg,image/png" capture="environment"
                         OnChange="e => Stage(e, true)" />
                 </span>
                 @if (voiceEnabled)
@@ -217,7 +263,7 @@
                 <button class="send primary" disabled="@(busy || Session.Active.WaitingQuestion.Length > 0)" @onclick="Send" title="Send message" aria-label="Send message"><span aria-hidden="true">↑</span></button>
             </div>
         </div>
-        @if (CanShop && Session.Active.Turns.Count == 0 && pending.Length == 0 && draft.Length == 0)
+        @if (!expenseMode && CanShop && Session.Active.Turns.Count == 0 && pending.Length == 0 && draft.Length == 0)
         {
             <div class="suggestions">
                 <button class="buy" disabled="@busy" @onclick="StartShopping">/smartbuy</button>

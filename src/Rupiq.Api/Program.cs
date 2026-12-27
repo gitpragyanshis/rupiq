@@ -62,6 +62,7 @@ sarvam.AddTypedClient<ConversationPlanner>();
 builder.Services.AddScoped<ConversationFlow>();
 sarvam.AddTypedClient<ShoppingIntentResolver>();
 sarvam.AddTypedClient<LanguageService>();
+sarvam.AddTypedClient<ExpenseDrafts>();
 sarvam.AddTypedClient<IBillIngestionWorkflow, SarvamBills>();
 if (builder.Configuration.GetValue<bool>("Sarvam:EnableClefPreScan"))
 {

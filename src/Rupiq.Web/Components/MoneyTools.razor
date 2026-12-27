@@ -1,0 +1,121 @@
+@using Rupiq.Contracts
+@using System.Globalization
+
+<div class="money-tools">
+    <details>
+        <summary>Money Doctor <small>Review @Through.ToString("MMMM") spending</small></summary>
+        @if (!reports.Any(x => x.Total > 0))
+        {
+            <p>Add expenses for this period to see a checkup.</p>
+        }
+        else
+        {
+            var top = reports.First(x => x.Name == focus);
+            var reduction = top.Reduction(percent);
+            var rise = reports.Where(x => x.Previous.Length > 0 && x.Change > 0).MaxBy(x => x.Change);
+            <p>Totals through @Through.ToString("dd MMM"). Changes compare days 1–@top.ComparisonDays in both months.</p>
+            <strong>@reports[0].Name leads at @Money(reports[0].Total).</strong>
+            @if (rise != null)
+            {
+                <p>Largest increase among comparable categories: @rise.Name rose by @Money(rise.Change) from @Through.AddMonths(-1).ToString("MMMM").</p>
+            }
+            else if (reports.All(x => x.Previous.Length == 0))
+            {
+                <p>No previous month data for comparison.</p>
+            }
+            else
+            {
+                <p>No increases among categories recorded in both periods.</p>
+            }
+            <label>Explore a cut in
+                <select @bind="focus">
+                    @foreach (var row in reports.Where(x => x.Total > 0))
+                    {
+                        <option>@row.Name</option>
+                    }
+                </select>
+            </label>
+            <label>Reduce by @percent%
+                <input type="range" min="0" max="100" step="1" @bind="percent" @bind:event="oninput" />
+            </label>
+            <p class="result">You could free up @Money(reduction) by limiting similar spending to @Money(top.Total - reduction).</p>
+            @if (repeat.Length > 0)
+            {
+                <h4>Possible recurring costs</h4>
+                <p>Same merchant and amount in both periods. Check whether you still use these.</p>
+                @foreach (var item in repeat)
+                {
+                    <p>@item.Merchant · @Money(item.AmountMinor) · @item.Category</p>
+                }
+            }
+            @foreach (var row in reports)
+            {
+                <details class="sources">
+                    <summary>@row.Name · @Money(row.Total) <small>Prior period @(row.Previous.Length == 0 ? "—" : Money(row.PriorTotal))</small></summary>
+                    @foreach (var item in row.Current.Concat(row.Previous).OrderByDescending(x => x.SpentOn))
+                    {
+                        <p>@item.SpentOn.ToString("dd MMM") · @item.Merchant · @Money(item.AmountMinor)</p>
+                    }
+                </details>
+            }
+        }
+    </details>
+    <details>
+        <summary>Can I afford it? <small>Check a purchase against your plans</small></summary>
+        <p>Enter rupees for the rest of this month. Include only unpaid costs, each once. Figures reset when you leave Overview.</p>
+        <label>Item (optional) <input maxlength="80" @bind="product" placeholder="Phone" /></label>
+        <label>Available balance <input type="number" min="0" step="0.01" @bind="balance" /></label>
+        <label>Upcoming bills <input type="number" min="0" step="0.01" @bind="bills" /></label>
+        <label>Other essentials <input type="number" min="0" step="0.01" @bind="essentials" /></label>
+        <label>Protected savings <input type="number" min="0" step="0.01" @bind="savings" /></label>
+        <label>Purchase price <input type="number" min="0.01" step="0.01" @bind="price" /></label>
+        <div aria-live="polite">
+            @if (PurchasePlan.Check(balance, bills, essentials, savings, price) is { } plan)
+            {
+                <p>After commitments · @Money(plan.Available)</p>
+                <p class="result">@(plan.AfterPurchase >= 0 ? $"Fits your plan with {Money(plan.AfterPurchase)} left." : $"Short by {Money(-plan.AfterPurchase)} including commitments.")</p>
+                @if (!string.IsNullOrWhiteSpace(product))
+                {
+                    <p>Review a draft in Chat before sending. Only the item and its price or spending limit go into the draft.</p>
+                    <button @onclick="PlanGoal">Plan savings</button>
+                    @if (plan.Available > 0)
+                    {
+                        <button @onclick="() => ComparePrices(plan.Available)">Compare within budget</button>
+                    }
+                }
+            }
+            else
+            {
+                <p>Fill every field with ₹0–₹9,99,99,999, up to two decimal places. Price must be positive.</p>
+            }
+        </div>
+    </details>
+</div>
+
+@code {
+    [Parameter] public DateOnly Through { get; set; }
+    [Parameter] public IEnumerable<ExpenseItem> Expenses { get; set; } = [];
+    [Parameter] public EventCallback<string> Ask { get; set; }
+    private string product = "";
+    private ExpenseItem[] repeat = [];
+    private Task PlanGoal() => Ask.InvokeAsync(FormattableString.Invariant($"Help me save for {product.Trim()} costing ₹{price:0.##}"));
+    private Task ComparePrices(long available) => Ask.InvokeAsync(FormattableString.Invariant($"/smartbuy {product.Trim()} under ₹{Math.Min(price!.Value, Inr.ToRupees(available)):0.##}"));
+    private CategoryReview[] reports = [];
+    private int percent = 10;
+    private string focus = "";
+    private decimal? balance, bills, essentials, savings, price;
+    private static string Money(long value) => "₹" + Inr.ToRupees(value).ToString("N2", CultureInfo.GetCultureInfo("en-IN"));
+
+    private static (string, long) MatchKey(ExpenseItem item) => (item.Merchant.Trim().ToUpperInvariant(), item.AmountMinor);
+
+    protected override void OnParametersSet()
+    {
+        reports = MoneyReview.Compare(Expenses, Through);
+        repeat = reports.SelectMany(row => row.Current.IntersectBy(
+            row.Previous.Select(MatchKey), MatchKey)).OrderByDescending(x => x.AmountMinor).Take(3).ToArray();
+        if (!reports.Any(x => x.Name == focus && x.Total > 0))
+        {
+            focus = reports.FirstOrDefault()?.Name ?? "";
+        }
+    }
+}

@@ -73,7 +73,7 @@ public partial class ReceiptChat
     private ElementReference root, message;
     private const string BuyCommand = "/smartbuy";
     private bool CanShop => staged is null && current is null;
-    private bool SuggestShopping => CanShop && draft.TrimStart().Length > 0 &&
+    private bool SuggestShopping => !expenseMode && CanShop && draft.TrimStart().Length > 0 &&
         BuyCommand.StartsWith(draft.TrimStart(), StringComparison.OrdinalIgnoreCase);
     private bool ShoppingDraft => draft.TrimStart().StartsWith(BuyCommand + " ", StringComparison.OrdinalIgnoreCase)
         || draft.TrimStart().StartsWith("Smart Buy:", StringComparison.OrdinalIgnoreCase);
@@ -97,10 +97,12 @@ public partial class ReceiptChat
     {
         Reset();
         RemoveFile();
-        draft = "";
+        ExitExpenses();
         playing = null;
         detectedLanguage = null;
         Session.Active = thread;
+        draft = thread.InitialDraft;
+        thread.InitialDraft = "";
         if (thread.ReceiptId is not Guid id)
         {
             return;
@@ -179,7 +181,7 @@ public partial class ReceiptChat
         return Send();
     }
 
-    private Task Send() => SuggestShopping ? StartShopping() : Submit();
+    private Task Send() => expenseMode ? PreviewExpenses() : SuggestShopping ? StartShopping() : Submit();
 
     private Task Submit() => Run(async () =>
     {

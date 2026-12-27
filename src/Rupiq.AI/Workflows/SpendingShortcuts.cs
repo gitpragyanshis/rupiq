@@ -28,6 +28,10 @@ internal static class SpendingShortcuts
 
     public static async Task<string?> Answer(ChatRequest request, SpendingTools tools, CancellationToken ct)
     {
+        if (!tools.HasReceipt && SpendingContext.CalculatorGoal(request.Question.Trim()) is { } target)
+        {
+            return await tools.Plan(target.Product, target.Price, 0, 0, ct);
+        }
         var text = Normalize(InboxText.NormalizeDigits(request.Question));
         if (!tools.HasReceipt && TotalLanguage(text) != null && text != "how much did i spend")
         {

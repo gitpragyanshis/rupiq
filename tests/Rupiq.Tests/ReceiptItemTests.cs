@@ -156,6 +156,43 @@ public class ReceiptItemTests
     }
 
     [PostgreSqlFact]
+    public async Task VoiceBatchRollsBackDuplicatesAndCommitsDistinctExpenses()
+    {
+        var options = new DbContextOptionsBuilder<RupiqDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("RUPIQ_TEST_POSTGRES"), pg => pg.UseVector()).Options;
+        await using var db = new RupiqDbContext(options);
+        var ledger = new Ledger { GuestId = Guid.NewGuid() };
+        db.Users.Add(new()
+        {
+            Id = ledger.Id,
+            DisplayName = "Voice",
+            GuestExpiresAt = DateTimeOffset.UtcNow.AddHours(1)
+        });
+        await db.SaveChangesAsync();
+        try
+        {
+            var category = await db.Categories.OrderBy(x => x.Id).Select(x => x.Name).FirstAsync();
+            var tea = new CreateExpense("Tea", category, 5000, DateOnly.FromDateTime(DateTime.Today));
+            var fuel = tea with
+            {
+                Merchant = "Petrol",
+                AmountMinor = 45000
+            };
+            var conflict = await ExpenseEndpoints.SaveBatch([tea, tea], ledger, db, default);
+            Assert.Equal(409, Assert.IsAssignableFrom<IStatusCodeHttpResult>(conflict).StatusCode);
+            db.ChangeTracker.Clear();
+            Assert.False(await db.Expenses.AnyAsync(x => x.UserId == ledger.Id));
+            var success = await ExpenseEndpoints.SaveBatch([tea, fuel], ledger, db, default);
+            Assert.Equal(204, Assert.IsAssignableFrom<IStatusCodeHttpResult>(success).StatusCode);
+            Assert.Equal(50000, await db.Expenses.Where(x => x.UserId == ledger.Id).SumAsync(x => x.AmountMinor));
+            Assert.Equal(2, await db.TransactionSources.CountAsync(x => x.UserId == ledger.Id));
+        }
+        finally
+        {
+            await db.Users.Where(x => x.Id == ledger.Id).ExecuteDeleteAsync();
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task PrismPaymentAndReceiptReconcileOnceAndUncertainMailCannotBook()
     {
         var options = new DbContextOptionsBuilder<RupiqDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("RUPIQ_TEST_POSTGRES"), pg => pg.UseVector()).Options;

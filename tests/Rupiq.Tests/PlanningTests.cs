@@ -33,6 +33,21 @@ public class PlanningTests
         return await chat.Reply(new(text, []), new(new Reader(), Today, null, memory), default).SingleAsync();
     }
 
+    [Fact]
+    public async Task CalculatorHandoffKeepsModelDigitsSeparateFromPrice()
+    {
+        var memory = new SpendingContext();
+        const string question = "Help me save for Phone 16 Pro costing ₹25000.01";
+        Assert.True(memory.IsGoalRequest(question));
+        Assert.False(memory.IsGoalRequest(question + " and buy it"));
+        await Ask(memory, question);
+        Assert.Equal(2500001, memory.Goal!.Price);
+        Assert.True(memory.IsGoalRequest("5 months"));
+        await Ask(memory, "5 months");
+        Assert.Equal(5, memory.Goal.Months);
+        Assert.Equal(2500001, memory.Goal.Price);
+    }
+
     [Theory]
     [InlineData("Sahu Store", "850.50")]
     [InlineData("Sri Angadi", "375.50")]

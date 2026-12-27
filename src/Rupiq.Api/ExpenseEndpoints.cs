@@ -8,6 +8,25 @@ internal static class ExpenseEndpoints
     public static void MapExpenses(this WebApplication app)
     {
 
+        app.MapPost("/api/demo/start", async Task<IResult> (Ledger ledger, RupiqDbContext db, CancellationToken ct) =>
+        {
+            if (!ledger.Sample)
+            {
+                return Results.BadRequest();
+            }
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await Ledger.LockAsync(db, ledger.Id, ct);
+            if (!await db.Expenses.AnyAsync(e => e.UserId == ledger.Id, ct))
+            {
+                await db.SetAuditActorAsync("history-generator", ct);
+                var request = new HistoryRequest(3, 50000, [25, 20, 20, 15, 20]);
+                db.Expenses.AddRange(SampleHistory.Generate(ledger.Id, DateOnly.FromDateTime(DateTime.Today), request));
+                await db.SaveChangesAsync(ct);
+            }
+            await tx.CommitAsync(ct);
+            return Results.NoContent();
+        });
+
         app.MapGet("/api/expenses", async (InboxSettings inbox, Ledger ledger, RupiqDbContext db, CancellationToken ct) =>
         {
             var categories = await db.Categories

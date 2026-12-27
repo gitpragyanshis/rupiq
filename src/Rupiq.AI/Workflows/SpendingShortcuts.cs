@@ -17,9 +17,22 @@ internal static class SpendingShortcuts
             @"|(?:show|list)(?: me)?(?: all)?(?: my)? (?:purchases|items|orders|products)) (?:at|from|on|in) " +
             @"([\p{L}\p{M} 0-9&.'-]{1,60})$", RegexOptions.NonBacktracking);
 
+    // Only whole questions qualify. Never discard a merchant, date or second request.
+    internal static string? TotalLanguage(string question) => Normalize(question) switch
+    {
+        "how much did i spend" or "how much did i spend this month" or "what is my total spending this month" => "en-IN",
+        "ଏହି ମାସରେ ମୁଁ କେତେ ଖର୍ଚ୍ଚ କରିଛି" or "ଏ ମାସରେ ମୁଁ କେତେ ଖର୍ଚ୍ଚ କରିଛି" => "od-IN",
+        "इस महीने मैंने कितना खर्च किया" or "इस महीने मैंने कुल कितना खर्च किया" or "maine iss month kitna kharcha kiya" => "hi-IN",
+        _ => null
+    };
+
     public static async Task<string?> Answer(ChatRequest request, SpendingTools tools, CancellationToken ct)
     {
         var text = Normalize(InboxText.NormalizeDigits(request.Question));
+        if (!tools.HasReceipt && TotalLanguage(text) != null && text != "how much did i spend")
+        {
+            text = "how much did i spend this month";
+        }
         // Recognize spoken Odia before translation can turn a breakdown into a total.
         if (tools.ReplyLanguage == "od-IN")
         {

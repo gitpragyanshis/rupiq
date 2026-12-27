@@ -27,7 +27,7 @@ internal static class InboxEndpoints
                 {
                     var pending = s.ExpenseId == null;
                     lines.Add(new(s.Id, s.Merchant, s.AmountMinor, s.SpentOn, s.Category, s.Kind, s.Linked,
-                        pending, pending ? await Reconciliation.Candidates(db, s, ct) : []));
+                        pending, pending ? await Reconciliation.Candidates(db, s, ct) : [], s.ExpenseId));
                 }
                 var status = m.Status is "Queued" or "Approved" or "Reading" ? "Processing" : m.Status;
                 var note = m.Note;

@@ -33,3 +33,10 @@ details[open] .sender::before { content: "⌄"; }
 }
 .preview { width: 100%; max-width: 760px; margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; }
 #inbox-demo { display: block; margin-top: 8px; font-size: 13px; }
+
+.evidence { border-color: #b3ded2; }
+.evidence summary { display: flex; flex-wrap: wrap; justify-content: space-between; color: #11624b; background: #effbf6; border-radius: 12px; }
+.evidence summary strong::before { content: "▸ "; }
+.evidence[open] summary strong::before { content: "▾ "; }
+.evidence li { padding: 6px 16px 6px 0; }
+.evidence small { display: block; margin-top: 4px; }

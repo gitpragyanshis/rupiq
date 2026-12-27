@@ -437,6 +437,41 @@ public class ChatLanguageTests
         Assert.Contains("model=saaras:v3-realtime", LiveSpeech.RecognitionEndpoint("auto", settings).Query);
     }
 
+    [Theory]
+    [InlineData("How much did I spend this month?", "en-IN")]
+    [InlineData("ଏହି ମାସରେ ମୁଁ କେତେ ଖର୍ଚ୍ଚ କରିଛି?", "od-IN")]
+    [InlineData("इस महीने मैंने कितना खर्च किया?", "hi-IN")]
+    [InlineData("Maine iss month kitna kharcha kiya?", "hi-IN")]
+    public async Task MonthlyQuestionsBypassModelAndKeepExactPaise(string question, string expected)
+    {
+        var provider = new Provider();
+        using var client = Client(provider);
+        var request = new ChatRequest(question, []);
+        var decision = await new ConversationPlanner(client).Decide(request, new(), default);
+        Assert.Equal("proceed", decision.Action);
+        Assert.Equal(expected, decision.Language);
+        var tools = new SpendingTools(new Reader(), new(2026, 12, 24), null);
+        var reply = await new SpendingChat(client).Localized(request with
+        {
+            Language = decision.Language
+        }, tools, default);
+        Assert.Equal(expected, reply.Language);
+        Assert.Contains("₹123.45", string.Concat(await reply.Stream.ToListAsync()));
+        Assert.Empty(provider.Calls);
+    }
+
+    [Fact]
+    public async Task KnownCouponCartUsesOnlyTheRequestedStore()
+    {
+        var provider = new Provider();
+        using var client = Client(provider);
+        var decision = await new ConversationPlanner(client).Decide(
+            new("Coupons for Swiggy ₹800", []), new(), default, ConversationFlow.CouponStores);
+        Assert.Equal("coupons", decision.Action);
+        Assert.Equal("Swiggy", decision.Detail);
+        Assert.Empty(provider.Calls);
+    }
+
     [Fact]
     public async Task SpokenTotalsUseLocalPhrasingAndKeepExactPaiseInEveryVoiceLanguage()
     {

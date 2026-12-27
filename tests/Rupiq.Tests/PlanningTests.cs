@@ -72,7 +72,7 @@ public class PlanningTests
     [InlineData("Break that down")]
     public async Task VoiceBreakdownKeepsLastMonthAcrossRequests(string followUp)
     {
-        using var store = new ConversationStore();
+        using var store = new TestConversationStore();
         var user = Guid.NewGuid();
         var thread = Guid.NewGuid();
         Assert.Contains("₹4,825.00", await Ask(store.Get(user, thread), "How much I spent last month?"));
@@ -99,7 +99,7 @@ public class PlanningTests
     [Fact]
     public async Task ScopedFollowUpsAndBudget()
     {
-        using var store = new ConversationStore();
+        using var store = new TestConversationStore();
         var user = Guid.NewGuid();
         var thread = Guid.NewGuid();
         var state = store.Get(user, thread);

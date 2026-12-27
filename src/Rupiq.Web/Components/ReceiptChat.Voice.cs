@@ -10,7 +10,7 @@ public partial class ReceiptChat
     private string chatLanguage = "auto", voiceStatus = "", replyLanguage = "en-IN";
     private string? detectedLanguage;
     private ChatTurn? playing;
-    private ElementReference player;
+    private ElementReference player, playbackHint;
 
     private async Task SetLanguage()
     {
@@ -83,7 +83,7 @@ public partial class ReceiptChat
             using var response = await api.PostAsJsonAsync("api/chat/voice/speak", new SpeechRequest(turn.Answer, turn.Language), lifetime.Token);
             response.EnsureSuccessStatusCode();
             using var audio = new DotNetStreamReference(await response.Content.ReadAsStreamAsync(lifetime.Token));
-            await JS.InvokeVoidAsync("rupiqVoice.play", lifetime.Token, player, audio);
+            await JS.InvokeVoidAsync("rupiqVoice.play", lifetime.Token, player, audio, playbackHint);
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
         {

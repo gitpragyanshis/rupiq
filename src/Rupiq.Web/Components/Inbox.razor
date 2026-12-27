@@ -54,6 +54,28 @@
                 <span><strong>₹@Inr.ToRupees(total).ToString("N2")</strong> added from this inbox · @lines.Count(l => l.Linked) linked without counting twice</span>
                 <button @onclick="() => Ask.InvokeAsync(Summary(lines,total))">Discuss in chat <Glyph Name="Chat" /></button>
             </div>
+            @if (filter is "All" or "Extracted")
+            {
+                @foreach (var group in InboxEvidence.SharedExpenses(Messages(filter).SelectMany(m => m.Lines)))
+                {
+                    var first = group.First();
+                    <details class="evidence" @key="group.Key">
+                        <summary>
+                            <strong>@first.Merchant · @group.Count() records → 1 expense</strong>
+                            <span>₹@Inr.ToRupees(group.Where(line => line.Linked).Sum(line => line.AmountMinor)).ToString("N2") excluded from additional spending</span>
+                        </summary>
+                        <ul>
+                            @foreach (var line in group)
+                            {
+                                <li>
+                                    <strong>@line.Kind</strong> · @line.Merchant · @line.SpentOn.ToString("dd MMM yyyy") · ₹@Inr.ToRupees(line.AmountMinor).ToString("N2")
+                                    <small>@(line.Linked ? "Linked" : "Recorded") · @data.Messages.First(m => m.Lines.Contains(line)).Subject</small>
+                                </li>
+                            }
+                        </ul>
+                    </details>
+                }
+            }
             @if (!Messages(filter).Any())
             {
                 <p>No emails in this view.</p>

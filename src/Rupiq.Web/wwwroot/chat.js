@@ -132,22 +132,38 @@ window.rupiqVoice = {
         delete root.pendingAudio;
         return blob;
     },
-    async play(player, stream) {
+    async play(player, stream, hint) {
         const blob = new Blob([await stream.arrayBuffer()], { type: "audio/mpeg" });
         if (!player.isConnected) {
             return;
         }
         const url = URL.createObjectURL(blob);
+        const showHint = () => {
+            if (!player.isConnected || player.src !== url || player.ended) return;
+            hint.textContent = player.error ? "Audio unavailable. You can still read the reply." : "Tap Play to hear the reply.";
+            hint.hidden = false;
+        };
+        const events = new AbortController();
+        const options = { signal: events.signal };
+        const timer = setTimeout(showHint, 1200);
+        player.addEventListener("playing", () => {
+            clearTimeout(timer);
+            hint.hidden = true;
+        }, options);
+        player.addEventListener("error", showHint, options);
         player.src = url;
         const observer = new MutationObserver(() => {
             if (!player.isConnected || player.src !== url) {
+                clearTimeout(timer);
+                events.abort();
                 URL.revokeObjectURL(url);
                 observer.disconnect();
             }
         });
         observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
-        // Mobile browsers may require another tap on the native controls.
-        await player.play().catch(() => {});
+        // Playback permission may remain pending until a tap. Release the Blazor
+        // composer once the audio is attached, independently of that permission.
+        void player.play().catch(showHint);
     }
 };
 

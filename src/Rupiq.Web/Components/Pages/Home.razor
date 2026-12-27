@@ -61,6 +61,38 @@
             </div>
             @if (section == "Overview")
             {
+                @if (sample && !tourHidden)
+                {
+                    <section class="tour" aria-label="Sample workspace tour">
+                        <div>
+                            @if (!hasHistory && expenses.Count == 0)
+                            {
+                                <strong>Explore three months of spending</strong>
+                                <span>Start with a ₹50,000 monthly sample budget. No bank or mailbox access needed.</span>
+                            }
+                            else
+                            {
+                                <strong>Follow the money</strong>
+                                <span>Ask for this month’s total in Chat. Then simulate 50 emails to trace a café purchase across three records.</span>
+                            }
+                            @if (tourError)
+                            {
+                                <span role="alert">Couldn’t generate samples. Retry or use Generate history below.</span>
+                            }
+                        </div>
+                        @if (!hasHistory && expenses.Count == 0)
+                        {
+                            <button class="primary" disabled="@starting" @onclick="StartDemo">@(starting ? "Preparing…" : "Try live demo")</button>
+                        }
+                        else
+                        {
+                            <button @onclick='() => Navigate("Chat")'>1 · Ask in Chat</button>
+                            <button @onclick="TourInbox">2 · Trace a payment</button>
+                            <button @onclick="OpenCoupons">3 · Find coupons</button>
+                        }
+                        <button class="link" disabled="@starting" @onclick="() => tourHidden = true">Dismiss</button>
+                    </section>
+                }
                 <div class="simulation" role="group" aria-label="Sample data tools">
                     <div class="simulation-actions">
                         <button @onclick="OpenEmails">

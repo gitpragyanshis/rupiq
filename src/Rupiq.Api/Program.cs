@@ -22,7 +22,7 @@ builder.Services.AddDbContextFactory<RupiqDbContext>(options =>
     options.UseNpgsql(connection, pg => pg.UseVector()));
 
 builder.Services.AddMemoryCache();
-builder.Services.AddSingleton<ConversationStore>();
+builder.Services.AddSingleton<IConversationStore, ConversationStore>();
 builder.Services.AddScoped<Ledger>();
 builder.Services.AddHostedService<GuestCleanup>();
 var inbox = builder.Configuration.GetSection("Demo:Inbox").Get<InboxSettings>() ?? new InboxSettings();

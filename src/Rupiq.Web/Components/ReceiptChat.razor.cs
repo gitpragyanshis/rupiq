@@ -61,6 +61,14 @@ public partial class ReceiptChat
     private string error = "", preview = "", language = "indic", merchant = "", category = "";
     private DateOnly? spentOn;
     private decimal? amount;
+    private static readonly Dictionary<string, string> MonthlyQuestions = new()
+    {
+        ["English"] = "How much did I spend this month?",
+        ["हिन्दी"] = "इस महीने मैंने कितना खर्च किया?",
+        ["ଓଡ଼ିଆ"] = "ଏହି ମାସରେ ମୁଁ କେତେ ଖର୍ଚ୍ଚ କରିଛି?",
+        ["Hinglish"] = "Maine iss month kitna kharcha kiya?"
+    };
+    private string questionLanguage = "English";
     private static readonly string[] Prompts = ["How much did I spend?", "Where did my money go?"];
     private ElementReference root, message;
     private const string BuyCommand = "/smartbuy";

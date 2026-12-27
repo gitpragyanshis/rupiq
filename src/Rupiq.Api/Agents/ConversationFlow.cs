@@ -8,17 +8,58 @@ using Rupiq.Infrastructure.Data;
 internal record ConversationAnswer(string Language, IAsyncEnumerable<string> Stream, bool Shopping = false, ShoppingPrompt? Prompt = null);
 
 internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingIntentResolver discovery, SpendingChat spending,
-    LanguageService languages, ConversationStore store, Ledger ledger, RupiqDbContext db, DealFinder finder,
+    LanguageService languages, IConversationStore store, Ledger ledger, RupiqDbContext db, DealFinder finder,
     IDbContextFactory<RupiqDbContext> factory)
 {
     // Public taxonomy only. No saved coupons or email bodies are needed for intent resolution.
     internal static readonly IReadOnlyDictionary<string, string> CouponStores =
         CouponStore.Merchants.ToDictionary(m => m.Name, m => m.Category);
 
-    public Task<ConversationAnswer> Answer(ChatRequest request, ReceiptFacts? receipt, CancellationToken ct,
-        Action<string, DealFinder.Listing[], DateTimeOffset>? capture = null, Func<string, CancellationToken, Task>? preview = null)
+    public async Task<ConversationAnswer> Answer(ChatRequest request, ReceiptFacts? receipt, CancellationToken ct,
+        Action<string, DealFinder.Listing[], DateTimeOffset>? capture = null, Func<string, CancellationToken, Task>? preview = null,
+        string? voiceLanguage = null)
     {
-        var memory = store.Get(ledger.Id, request.ThreadId);
+        var turn = await store.Begin(ledger.Id, request.ThreadId, ct);
+        try
+        {
+            var memory = turn.Memory;
+            if (voiceLanguage != null && request.Language == "auto")
+            {
+                request = request with
+                {
+                    Language = ChatLanguages.VoiceLanguage(request.Question, voiceLanguage, memory.LastLanguage)
+                };
+            }
+            var answer = await Run(request, receipt, memory, ct, capture, preview);
+            return answer with
+            {
+                Stream = Complete(answer.Stream, turn, ct)
+            };
+        }
+        catch
+        {
+            await turn.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static async IAsyncEnumerable<string> Complete(IAsyncEnumerable<string> stream, ConversationTurn turn,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        await using (turn)
+        {
+            await foreach (var chunk in stream.WithCancellation(ct))
+            {
+                yield return chunk;
+            }
+            ct.ThrowIfCancellationRequested();
+            await turn.Commit();
+        }
+    }
+
+    private Task<ConversationAnswer> Run(ChatRequest request, ReceiptFacts? receipt, SpendingContext memory, CancellationToken ct,
+        Action<string, DealFinder.Listing[], DateTimeOffset>? capture, Func<string, CancellationToken, Task>? preview)
+    {
         var tools = new ReadTools(ledger.Id, ledger.Sample, factory, finder, DateOnly.FromDateTime(DateTime.Today));
         return WorkflowTrace.Measure("workflow.conversation", () => ConversationWorkflow.Run(request,
             (input, token) => Route(input, receipt, memory, token),

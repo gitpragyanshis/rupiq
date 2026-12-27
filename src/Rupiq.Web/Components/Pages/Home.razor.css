@@ -1,0 +1,4 @@
+.tour { width: 100%; max-height: none; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 16px; margin-bottom: 16px; border: 1px solid #ded9ff; border-radius: 14px; background: #f5f4ff; }
+.tour div { flex: 1 1 290px; }
+.tour span { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.tour [role=alert] { color: #a32c34; }

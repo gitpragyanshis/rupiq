@@ -136,6 +136,39 @@ public partial class Home
     [Inject] private NavigationManager Navigation { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
+    bool starting, tourHidden, tourError;
+
+    void TourInbox()
+    {
+        OpenEmails();
+        emailCount = 50;
+    }
+
+    async Task StartDemo()
+    {
+        if (starting || !sample || hasHistory || expenses.Count != 0)
+        {
+            return;
+        }
+        starting = true;
+        tourError = false;
+        try
+        {
+            using var client = Clients.CreateClient();
+            using var response = await client.PostAsync("api/demo/start", null);
+            response.EnsureSuccessStatusCode();
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            tourError = true;
+        }
+        finally
+        {
+            starting = false;
+        }
+    }
+
     void OpenEmails()
     {
         saveError = "";

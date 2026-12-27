@@ -1,22 +1,64 @@
-using Microsoft.Extensions.Caching.Memory;
+using System.Text.Json;
 using Rupiq.AI.Workflows;
+using Rupiq.Grains.Conversations;
 
-internal sealed class ConversationStore : IDisposable
+internal interface IConversationStore
 {
-    private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 2048 });
+    Task<ConversationTurn> Begin(Guid user, Guid thread, CancellationToken ct);
+}
 
-    public SpendingContext Get(Guid user, Guid thread)
+internal sealed class ConversationTurn(SpendingContext memory, Func<string?, Task>? finish = null) : IAsyncDisposable
+{
+    private bool closed;
+    public SpendingContext Memory => memory;
+
+    public async Task Commit()
+    {
+        if (finish != null)
+        {
+            var snapshot = JsonSerializer.Serialize(memory);
+            closed = true;
+            await finish(snapshot);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!closed && finish != null)
+        {
+            closed = true;
+            await finish(null);
+        }
+    }
+}
+
+internal sealed class ConversationStore(IGrainFactory grains) : IConversationStore
+{
+    public async Task<ConversationTurn> Begin(Guid user, Guid thread, CancellationToken ct)
     {
         if (thread == Guid.Empty)
         {
-            return new();
+            return new(new());
         }
-        return cache.GetOrCreate((user, thread), entry =>
+        var grain = grains.GetGrain<IConversationGrain>($"conversation:{user:N}:{thread:N}");
+        var turn = Guid.NewGuid();
+        while (true)
         {
-            entry.SetSize(1).SetSlidingExpiration(TimeSpan.FromMinutes(30));
-            return new SpendingContext();
-        })!;
+            ct.ThrowIfCancellationRequested();
+            if (await grain.TryBegin(turn) is { } snapshot)
+            {
+                try
+                {
+                    var memory = JsonSerializer.Deserialize<SpendingContext>(snapshot) ?? throw new InvalidDataException();
+                    return new(memory, data => grain.Finish(turn, data));
+                }
+                catch
+                {
+                    await grain.Finish(turn, null);
+                    throw;
+                }
+            }
+            await Task.Delay(150, ct);
+        }
     }
-
-    public void Dispose() => cache.Dispose();
 }

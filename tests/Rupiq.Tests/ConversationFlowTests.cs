@@ -277,7 +277,7 @@ public class ConversationFlowTests
     {
         using var provider = new Provider();
         using var client = Client(provider);
-        using var store = new ConversationStore();
+        using var store = new TestConversationStore();
         var ledger = new Ledger();
         await using var db = new RupiqDbContext(new DbContextOptionsBuilder<RupiqDbContext>().Options);
         ConversationFlow Channel() => new(new(client), new(client), new(client), new(client), store,
@@ -328,7 +328,7 @@ public class ConversationFlowTests
     {
         using var provider = new Provider();
         using var client = Client(provider);
-        using var store = new ConversationStore();
+        using var store = new TestConversationStore();
         await using var db = new RupiqDbContext(new DbContextOptionsBuilder<RupiqDbContext>().Options);
         var flow = new ConversationFlow(new(client), new(client), new(client), new(client), store,
             new Ledger(), db, new(client, new ConfigurationBuilder().Build()), new InboxExtractionTests.Factory(new DbContextOptionsBuilder<RupiqDbContext>().Options));
@@ -368,7 +368,7 @@ public class ConversationFlowTests
     public async Task SingleSearchSpeaksTheHeadlineAndOffersScopedBrowsing()
     {
         using var client = new HttpClient();
-        using var store = new ConversationStore();
+        using var store = new TestConversationStore();
         var options = new DbContextOptionsBuilder<RupiqDbContext>().Options;
         await using var db = new RupiqDbContext(options);
         var flow = new ConversationFlow(new(client), new(client), new(client), new(client), store,

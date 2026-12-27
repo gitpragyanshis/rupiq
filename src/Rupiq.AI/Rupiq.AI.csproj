@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="Rupiq.Tests" />
     <PackageReference Include="PDFtoImage" />
     <ProjectReference Include="../Rupiq.Contracts/Rupiq.Contracts.csproj" />
     <PackageReference Include="Microsoft.Agents.AI" />

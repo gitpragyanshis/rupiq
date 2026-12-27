@@ -16,8 +16,8 @@ Open the temporary link supplied by the presenter, or [run locally](#run-locally
 
 | Step | Try this | What to look for |
 | --- | --- | --- |
-| 1 · Explore | On **Overview**, choose **Generate history**, select three months and confirm. | Compare two months and see which category drives the savings tip. |
-| 2 · Ask | In **Chat**, type “इस महीने मैंने कुल कितना खर्च किया?” or ask “How much did I spend this month?” | Check the answer against Overview. Select **Voice** to continue hands-free. |
+| 1 · Explore | On **Overview**, choose **Try live demo** for three months of synthetic spending. | Compare two months and see which category drives the savings tip. |
+| 2 · Ask | In a new **Chat**, choose English, Hindi, Odia or Hinglish and select **Ask monthly total**. | Check the answer against Overview. Select **Voice** to continue hands-free. |
 | 3 · Find offers | On **Overview**, simulate three coupon emails. Once processed, open **Savings → Coupons**. | Each card explains how your purchase history affects its ranking. Open the original email to check the terms. |
 | 4 · Compare | In **Chat**, try `/smartbuy Apple AirPods 4`. Choose a variant if asked, then **Add to wishlist** and enter a target price. | In **Savings → Wishlist**, refresh prices manually or try **Simulate matching coupon**. |
 
@@ -39,6 +39,19 @@ The Hindi question asks for this month’s total. The answer matches the dashboa
 ![Three simulated offers in Savings with minimum spends, caps, expiry dates, average purchases and estimated savings](docs/screenshots/coupons.png)
 
 In this sample, a 15% Swiggy coupon has a ₹299 minimum and a ₹150 cap. Ask **“Coupons for Swiggy ₹800”** and the eligible discount is ₹120. The estimated saving on the card uses past orders, so it can differ from the calculation for this order.
+
+## What we tested
+
+The December 27 run passed all 322 tests, including six PostgreSQL integration cases. To include those cases, set `RUPIQ_TEST_POSTGRES` to the connection string for an isolated, migrated test database with pgvector before running `dotnet test tests/Rupiq.Tests`. The tests simulate AI responses. Live extraction accuracy can vary.
+
+| Selected test suites | Passing cases | What to check |
+| --- | ---: | --- |
+| ReconciliationChainTests and InboxEvidenceTests | 4 | Reference conflicts, ambiguous purchases and grouping by confirmed expense ID |
+| HistoryTests | 3 | Generated spending and current-month proration |
+| MultilingualInboxTests | 31 | Multilingual inbox examples |
+| ChatLanguageTests | 34 | Language handling in conversation |
+
+For a live check, [trace a sample payment](docs/demo.md#reviewer-walkthrough) and compare the current month’s dashboard total against fresh chats in different languages before changing the ledger.
 
 ## Where Sarvam AI fits
 

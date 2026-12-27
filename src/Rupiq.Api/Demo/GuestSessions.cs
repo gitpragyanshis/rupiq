@@ -72,7 +72,7 @@ internal static class GuestSessions
 }
 
 internal sealed class GuestCleanup(IDbContextFactory<RupiqDbContext> factory, ReceiptStore store,
-    ILogger<GuestCleanup> logger) : BackgroundService
+    IGrainFactory grains, ILogger<GuestCleanup> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -94,6 +94,19 @@ internal sealed class GuestCleanup(IDbContextFactory<RupiqDbContext> factory, Re
                     }
                     await db.Users.Where(u => u.Id == id && u.GuestExpiresAt <= DateTimeOffset.UtcNow).ExecuteDeleteAsync(ct);
                     await tx.CommitAsync(ct);
+                }
+                // Find idle threads even after a silo restart. The grain rechecks the deadline
+                // and any active turn before clearing its own state through the provider.
+                var idle = await db.Database.SqlQueryRaw<string>("""
+                    SELECT grainidextensionstring AS "Value" FROM orleans.orleansstorage
+                    WHERE serviceid = 'rupiq' AND graintypestring = 'conversation'
+                      AND grainidextensionstring LIKE 'conversation:%' AND payloadbinary IS NOT NULL
+                      AND modifiedon <= now() - interval '30 minutes'
+                    ORDER BY modifiedon LIMIT 100
+                    """).ToListAsync(ct);
+                foreach (var key in idle)
+                {
+                    await grains.GetGrain<Rupiq.Grains.Conversations.IConversationGrain>(key).Expire().WaitAsync(ct);
                 }
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)

@@ -35,11 +35,14 @@ public sealed class SpendingContext
     }
     public bool HasItemLabels => ItemLabels.Length > 0;
     public void ClearItemLabels() => ItemLabels = [];
+    [System.Text.Json.Serialization.JsonInclude]
     internal string[] ItemLabels { get; set; } = [];
+    [System.Text.Json.Serialization.JsonInclude]
     internal SpendingFilter? Filter
     {
         get; set;
     }
+    [System.Text.Json.Serialization.JsonInclude]
     internal PurchaseGoal? Goal
     {
         get; set;

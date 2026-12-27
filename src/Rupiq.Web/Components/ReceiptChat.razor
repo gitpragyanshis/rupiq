@@ -86,6 +86,7 @@
                     @if (ReferenceEquals(playing, turn))
                     {
                         <audio @key="turn" @ref="player" controls aria-label="Spoken reply"></audio>
+                        <small @ref="playbackHint" role="status" hidden></small>
                     }
                     else
                     {
@@ -110,7 +111,7 @@
             }
         </div>
         @ReceiptPanel
-        @if (busy)
+        @if (busy && voiceStatus.Length == 0)
         {
             <small role="status">Working…</small>
         }
@@ -221,6 +222,16 @@
             <div class="suggestions">
                 <button class="buy" disabled="@busy" @onclick="StartShopping">/smartbuy</button>
                 <button disabled="@busy" @onclick='() => Ask("My coupons")'>My coupons</button>
+                @if (Sample)
+                {
+                    <select aria-label="Monthly question language" disabled="@busy" @bind="questionLanguage">
+                        @foreach (var language in MonthlyQuestions.Keys)
+                        {
+                            <option>@language</option>
+                        }
+                    </select>
+                    <button disabled="@busy" @onclick="() => Ask(MonthlyQuestions[questionLanguage])">Ask monthly total</button>
+                }
                 @foreach (var prompt in Prompts)
                 {
                     <button disabled="@busy" @onclick="() => Ask(prompt)">@prompt</button>

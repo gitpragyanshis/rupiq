@@ -273,7 +273,7 @@ public class ReceiptItemTests
 
             using var provider = new ConversationFlowTests.Provider();
             using var router = ConversationFlowTests.Client(provider);
-            using var store = new ConversationStore();
+            using var store = new TestConversationStore();
             provider.Responses.Enqueue(("search_products", new
             {
                 product = "AirPods 4",

@@ -76,6 +76,16 @@ public sealed class ConversationPlanner(HttpClient client)
 
     public async Task<NextTurn> Decide(ChatRequest request, SpendingContext memory, CancellationToken ct, IReadOnlyDictionary<string, string>? couponStores = null)
     {
+        if (request.ReceiptId == null && SpendingShortcuts.TotalLanguage(request.Question) is { } locale)
+        {
+            return new("proceed", Language: request.Language == "auto" ? locale : request.Language);
+        }
+        if (request.ReceiptId == null && couponStores != null &&
+            Regex.Match(request.Question.Trim(), @"^Coupons for ([^₹]+) ₹[0-9]+(?:\.[0-9]{1,2})?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) is { Success: true } coupon &&
+            couponStores.TryGetValue(coupon.Groups[1].Value, out _))
+        {
+            return new("coupons", coupon.Groups[1].Value, request.Language == "auto" ? "en-IN" : request.Language);
+        }
         if (request.ReceiptId == null && SpendingShortcuts.IsPurchaseList(request.Question))
         {
             // This shortcut matches full English questions, even after a different language.

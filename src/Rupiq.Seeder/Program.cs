@@ -31,8 +31,3 @@ if (await db.Database.CanConnectAsync())
 
 await db.Database.MigrateAsync();
 Console.WriteLine("Rupiq schema is up to date.");
-
-if (builder.Configuration.GetValue<bool>("SeedSampleData"))
-{
-    await SampleExpenses.SeedAsync(db);
-}

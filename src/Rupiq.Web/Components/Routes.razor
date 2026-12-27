@@ -8,5 +8,10 @@
 @inject Workspace Workspace
 @code {
     [Parameter] public string? GuestToken { get; set; }
-    protected override void OnParametersSet() => Workspace.Token = GuestToken;
+    [Parameter] public bool GuestOnly { get; set; }
+    protected override void OnParametersSet()
+    {
+        Workspace.GuestOnly = GuestOnly;
+        Workspace.Token = GuestToken;
+    }
 }

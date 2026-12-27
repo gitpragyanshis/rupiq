@@ -46,13 +46,13 @@ public class MultilingualInboxTests
 
     [Theory]
     [MemberData(nameof(Samples))]
-    public void StructuredReceiptFallbackWorksAcrossScripts(string code, string label, char zero)
+    public void SelectedReceiptFieldsWorkAcrossScripts(string code, string label, char zero)
     {
         Assert.Contains(code, ChatLanguages.All.Keys);
         string local = string.Concat("24/12/2026 | ₹850.50 | 012345678901".Select(c => char.IsAsciiDigit(c) ? (char)(zero + c - '0') : c));
         var localPrice = local.Split('|', StringSplitOptions.TrimEntries)[1];
         var mail = Mail($"{label} | Meera Kirana | {local}\n+ Rice | {localPrice}");
-        var purchase = EmailProcessor.ValidateReceipt(mail, Uncertain, Today);
+        var purchase = EmailProcessor.ValidateReceipt(mail, InboxExtractionTests.Paid(mail.Body), Today);
         Assert.NotNull(purchase);
         Assert.Equal(85050, purchase.Expense.AmountMinor);
         Assert.Equal(85050, Assert.Single(purchase.Items!).AmountMinor);
@@ -80,25 +80,25 @@ public class MultilingualInboxTests
     }
 
     [Fact]
-    public void OnlyUncertainTextCanOverrideSkipAndMetadataExcludesOriginalContent()
+    public void UncertainTextCannotOverrideSkipAndMetadataExcludesOriginalContent()
     {
         var mail = Mail("ମୋଟ ଦେୟ | ସାହୁ ଷ୍ଟୋର | 24/12/2026 | ₹୮୫୦.୫୦ | 867782406973");
         Assert.Null(EmailProcessor.ValidateReceipt(mail, Uncertain with
         {
             Confidence = 0.70
         }, Today));
-        Assert.NotNull(EmailProcessor.ValidateReceipt(mail, Uncertain, Today));
+        Assert.Null(EmailProcessor.ValidateReceipt(mail, Uncertain, Today));
         mail.Metadata = JsonSerializer.SerializeToElement(new
         {
             version = 1
         });
-        EmailProcessor.RecordDecision(mail, Uncertain, true);
+        EmailProcessor.RecordDecision(mail, Uncertain);
         var metadata = mail.Metadata.Value;
         Assert.Equal(1, metadata.GetProperty("version").GetInt32());
         var details = metadata.GetProperty("classification");
         Assert.Equal(0.45, details.GetProperty("confidence").GetDouble());
         Assert.Equal(0.90, details.GetProperty("categoryConfidence").GetDouble());
-        Assert.True(details.GetProperty("localFallback").GetBoolean());
+        Assert.Empty(details.GetProperty("selectedFields").EnumerateArray());
         Assert.DoesNotContain("867782406973", metadata.GetRawText());
         mail.BillId = Guid.NewGuid();
         Assert.Null(EmailProcessor.ValidateReceipt(mail, Uncertain, Today));

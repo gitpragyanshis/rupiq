@@ -8,6 +8,8 @@ public class InboxTests
 {
     private static readonly DateOnly Today = new(2026, 12, 25);
 
+    private static InboxEmail Mail(string body) => new() { Body = body, Sender = "Shop", Subject = "Test", Received = Today };
+
     [Theory]
     [InlineData("ମୋଟ ଦେୟ", "୮୫୦.୫୦", 85050)]
     [InlineData("भुगतान", "१२००", 120000)]
@@ -16,31 +18,30 @@ public class InboxTests
     public void RegionalReceiptsPreserveMinorUnits(string label, string amount, long expected)
     {
         var text = $"{label} | Shop | 22/12/2026 | ₹{amount} | 123456789012";
-        Assert.Equal("Bill", InboxText.Identify(text));
-        Assert.Equal(expected, Assert.Single(InboxText.Extract(text, Today)).Expense.AmountMinor);
+        Assert.Equal(expected, InboxExtraction.Receipt(Mail(text), InboxExtractionTests.Paid(text), Today).Expense.AmountMinor);
     }
 
     [Theory]
     [InlineData("Save ₹500 on your next purchase")]
     [InlineData("Your OTP is 223344")]
     [InlineData("Paid in full? Get 10% off!")]
-    public void IgnoresNonPurchases(string text) => Assert.Equal("Skip", InboxText.Identify(text));
+    public void IgnoresNonPurchases(string text) => Assert.Null(EmailProcessor.ValidateReceipt(Mail(text), new("Skip", 1, "Unknown", 1, .7, .7), Today));
 
     [Theory]
     [InlineData("Paid | Shop | 26/12/2026 | ₹10 | 123456789012")]
     [InlineData("Paid | Shop | 22/12/2026 | ₹10.009 | 123456789012")]
     [InlineData("Paid | Shop | 22/12/2026 | ₹0 | 123456789012")]
     [InlineData("Paid | Shop | 22/12/2026 | ₹10 | invalid")]
-    public void RejectsInvalidReceipts(string text) => Assert.Throws<InvalidDataException>(() => InboxText.Extract(text, Today));
+    public void RejectsInvalidReceipts(string text) => Assert.Throws<InvalidDataException>(() => InboxExtraction.Receipt(Mail(text), InboxExtractionTests.Paid(text), Today));
 
     [Fact]
-    public void StatementExcludesNonExpenses()
+    public void StatementRequiresAnIndependentControlTotal()
     {
-        var body = InboxText.Statement + "\n" + string.Join("\n", new[] { "Transfer", "Debit", "Credit", "Refund" }
-            .Select(kind => $"01/12/2026 | Store | {kind} | 101.20 | 121212121212"));
-        var row = Assert.Single(InboxText.Extract(body, Today));
-        Assert.Equal(10120, row.Expense.AmountMinor);
-        Assert.Equal("121212121212", row.Reference);
+        var mail = Mail("Purchases: 1 debits totalling ₹101.20.");
+        var row = new Purchase(new("Store", "Shopping", 10120, Today), "121212121212");
+        EmailProcessor.ValidateStatement(mail, [row]);
+        Assert.Throws<InvalidDataException>(() => EmailProcessor.ValidateStatement(mail, [row, row]));
+        Assert.Throws<InvalidDataException>(() => EmailProcessor.ValidateStatement(mail, []));
     }
 
     [Fact]
@@ -134,6 +135,8 @@ public class InboxTests
                 "/doc-ai/v1/job/bank/results" => """
                     {"result":{"rows":[
                     {"date":"23/12/2026","description":"Shop","type":"Debit","amount":100.15,"utr":"123456789012"},
+                    {"date":"24/12/2026","description":"Shop","type":"Transfer","amount":100.15,"utr":"123456789023"},
+                    {"date":"24/12/2026","description":"Shop","type":"Credit","amount":100.15,"utr":"123456789033"},
                     {"date":"24/12/2026","description":"Shop","type":"Refund","amount":100.15,"utr":"123456789013"}
                     ]}}
                     """,

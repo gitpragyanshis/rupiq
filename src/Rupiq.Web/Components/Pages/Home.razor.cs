@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using Rupiq.Contracts;
 using System.Net.Http.Json;
 using System.Globalization;
@@ -10,7 +11,7 @@ public partial class Home
     [Inject] private Workspace Clients { get; set; } = default!;
     record Group(string Name, long AmountMinor, string Color);
     static readonly CultureInfo India = CultureInfo.GetCultureInfo("en-IN");
-    string[] Sections => sample ? ["Overview", "Transactions", "Inbox", "Categories", "Chat"] : ["Overview", "Transactions", "Categories", "Chat"];
+    string[] Sections => sample ? ["Overview", "Transactions", "Inbox", "Categories", "Savings", "Chat"] : ["Overview", "Transactions", "Categories", "Savings", "Chat"];
     string[] Categories = [];
     List<ExpenseItem> expenses = [];
     bool loading = true, saving, sample;
@@ -63,7 +64,19 @@ public partial class Home
         });
         return "conic-gradient(" + string.Join(",", segments) + ")";
     }
-    protected override Task OnInitializedAsync() => LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        if (sample && Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query).TryGetValue("inbox", out var inbox) && inbox == "1")
+        {
+            section = "Inbox";
+        }
+        else if (sample && Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query).ContainsKey("savings"))
+        {
+            openCouponTab = true;
+            section = "Savings";
+        }
+    }
 
     async Task LoadAsync()
     {
@@ -76,6 +89,7 @@ public partial class Home
                 ?? throw new System.Text.Json.JsonException();
             today = dashboard.Today;
             sample = dashboard.Sample;
+            defaultEmailCount = dashboard.DefaultEmailCount;
             hasHistory = dashboard.HasHistory;
             Categories = dashboard.Categories;
             category = Categories[0];
@@ -90,43 +104,9 @@ public partial class Home
     }
 
     [Inject] private ChatSession Session { get; set; } = default!;
-    int reviewKey;
-    readonly Queue<Guid> reviews = new();
-
-    void BeginReview(Guid[] receipts)
-    {
-        reviews.Clear();
-        foreach (var id in receipts)
-        {
-            reviews.Enqueue(id);
-        }
-
-        Session.Active = new()
-        {
-            ReceiptId = reviews.Peek()
-        };
-        reviewKey++;
-        section = "Chat";
-        dialog = "";
-    }
 
     async Task ReceiptSaved(DateOnly spentOn)
     {
-        if (reviews.TryPeek(out var id) && Session.Active.ReceiptId == id)
-        {
-            reviews.Dequeue();
-            if (reviews.Count > 0)
-            {
-                Session.Active = new()
-                {
-                    ReceiptId = reviews.Peek()
-                };
-                reviewKey++;
-                await LoadAsync();
-                return;
-            }
-        }
-        reviews.Clear();
         section = "Overview";
         await LoadAsync();
         if (error == "")
@@ -150,16 +130,95 @@ public partial class Home
         return Navigate("Chat");
     }
 
-    bool simulate, hasHistory;
+    bool hasHistory;
+    int emailCount, defaultEmailCount, inboxKey;
 
-    void SimulateEmail()
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    void ReturnToPersonal() => Navigation.NavigateTo("/", forceLoad: true);
+
+    void OpenEmails()
     {
-        simulate = true;
-        section = "Inbox";
+        saveError = "";
+        emailCount = defaultEmailCount;
+        dialog = "Simulate email";
+    }
+
+    void OpenCoupons()
+    {
+        saveError = "";
+        emailCount = 10;
+        dialog = "Simulate coupon emails";
+    }
+
+    void OpenReset()
+    {
+        saveError = "";
+        dialog = "Reset sample workspace";
+    }
+
+    async Task ConfirmSimulation()
+    {
+        bool coupons = dialog == "Simulate coupon emails";
+        bool reset = dialog == "Reset sample workspace";
+        if (saving || (!reset && emailCount is < 1 or > 100))
+        {
+            return;
+        }
+        saving = true;
+        saveError = "";
+        try
+        {
+            string action = reset ? "reset" : coupons ? $"coupons?count={emailCount}" : $"inbox?count={emailCount}";
+            int status;
+            if (sample)
+            {
+                using var client = Clients.CreateClient();
+                using var response = await client.PostAsync($"api/demo/{action}", null);
+                status = (int)response.StatusCode;
+            }
+            else
+            {
+                status = await JS.InvokeAsync<int>("rupiqSimulation", action);
+            }
+            if (status == 429)
+            {
+                saveError = coupons ? "This sample workspace holds 100 coupons. Choose fewer or reset the sample workspace." : "No email batches left. Reset the sample workspace to start again.";
+                return;
+            }
+            if (status != (reset ? 204 : 202))
+            {
+                saveError = "Couldn’t update the sample workspace. Reload and try again.";
+                return;
+            }
+            if (reset || !sample)
+            {
+                Navigation.NavigateTo(reset ? "/?sample=1" : coupons ? "/?sample=1&savings=1" : "/?sample=1&inbox=1", forceLoad: true);
+                return;
+            }
+            inboxKey++;
+            openCouponTab = coupons;
+            section = coupons ? "Savings" : "Inbox";
+            dialog = "";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JSException)
+        {
+            saveError = "Couldn’t update the sample workspace. Reload to check its status.";
+        }
+        finally
+        {
+            saving = false;
+        }
     }
 
     async Task HistoryChanged()
     {
+        if (!sample)
+        {
+            Navigation.NavigateTo("/?sample=1", forceLoad: true);
+            return;
+        }
         dialog = "";
         await LoadAsync();
     }
@@ -184,9 +243,17 @@ public partial class Home
         }
     }
 
+    void ReviewCategory(string name)
+    {
+        offset = 0;
+        search = name;
+        section = "Transactions";
+    }
+
+    bool openCouponTab;
     async Task Navigate(string target)
     {
-        simulate = false;
+        openCouponTab = false;
         var refresh = sample && target is "Overview" or "Transactions" or "Categories";
         section = target;
         search = "";

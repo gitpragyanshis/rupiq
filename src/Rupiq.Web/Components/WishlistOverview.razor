@@ -1,0 +1,128 @@
+@using Rupiq.Contracts
+@inject Workspace Clients
+@implements IDisposable
+
+<article class="watch">
+    <div class="bar">
+        <h2>Wishlist &amp; price alerts</h2>
+        <button class="link" @onclick="Open">View all →</button>
+    </div>
+    @if (error != "")
+    {
+        <p role="alert">@error <button class="link" disabled="@busy" @onclick="() => Load()">Reload wishlist</button></p>
+    }
+    @if (items == null && busy)
+    {
+        <p role="status">Loading wishlist…</p>
+    }
+    else if (items is { Length: 0 })
+    {
+        <p>Set a target price from a Smart Buy result. Check back here for price changes and matching coupons.</p>
+        <button @onclick="Chat"><Glyph Name="Chat" />Open Smart Buy in chat</button>
+    }
+    else if (items is { Length: > 0 })
+    {
+        <small>Last checked prices · Manual refresh uses Sarvam credits</small>
+        @foreach (var item in items.OrderByDescending(Reached).ThenByDescending(i => i.Match != null).Take(3))
+        {
+            <div class="product" @key="item.Id">
+                <div class="bar">
+                    <b>@item.Product</b>
+                    @if (Reached(item))
+                    {
+                        <strong>Target reached</strong>
+                    }
+                    <button disabled="@busy" @onclick="() => Load(item.Id)">@(refreshing == item.Id ? "Checking…" : "Refresh prices")</button>
+                </div>
+                <div class="prices">
+                    <span>Current <b>@(item.Cost is decimal cost ? Money(cost) : "Unverified")</b></span>
+                    <span>Target <b>@Money(item.Target)</b></span>
+                    @if (item.Cost.HasValue)
+                    {
+                        @if (!item.Complete)
+                        {
+                            <small>Fees unconfirmed</small>
+                        }
+                        else if (!Reached(item))
+                        {
+                            <small>@Money(item.Cost.Value - item.Target) above target</small>
+                        }
+                        <small><a href="@item.Url" target="_blank" rel="noopener noreferrer">@item.Merchant ↗</a> · @item.CheckedAt?.ToString("dd MMM HH:mm") UTC</small>
+                    }
+                </div>
+                @if (item.Match is { } match)
+                {
+                    <div class="coupon">
+                        <b>@(Sample ? "Sample coupon" : "Coupon") · @match.Merchant · @match.Code</b>
+                        <div>@Money(match.Saving) off · Estimated @Money(match.EstimatedCost) @(match.Complete ? "" : "plus unknown fees")</div>
+                        <small>Valid through @match.Expires.ToString("dd MMM") · Replaces public coupons. @(Sample ? "Simulation only." : "Verify at checkout.")</small>
+                        @if (match.Url == null)
+                        {
+                            <div>Demo order at your target price. No verified listing.</div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+        @if (items.Length > 3)
+        {
+            <button class="link" @onclick="Open">See all @items.Length tracked products →</button>
+        }
+    }
+    <span role="status">@notice</span>
+</article>
+
+@code {
+    [Parameter] public bool Sample { get; set; }
+    [Parameter] public EventCallback Open { get; set; }
+    [Parameter] public EventCallback Chat { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private WishCard[]? items;
+    private Guid? refreshing;
+    private bool busy;
+    private string error = "", notice = "";
+    private static bool Reached(WishCard item) => item.Complete && item.Cost <= item.Target;
+    private static string Money(decimal amount) => "₹" + amount.ToString("#,0.##", System.Globalization.CultureInfo.GetCultureInfo("en-IN"));
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load(Guid? id = null)
+    {
+        if (busy)
+        {
+            return;
+        }
+        busy = true;
+        refreshing = id;
+        error = notice = "";
+        try
+        {
+            using var api = Clients.CreateClient();
+            if (id.HasValue)
+            {
+                using var result = await api.PostAsync($"api/wishlist/{id}/refresh", null, lifetime.Token);
+                if (!result.IsSuccessStatusCode)
+                {
+                    error = "No new verified price available. Showing the last saved price.";
+                    return;
+                }
+            }
+            items = await api.GetFromJsonAsync<WishCard[]>("api/wishlist", lifetime.Token) ?? [];
+            if (id.HasValue)
+            {
+                notice = "Price check complete.";
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            error = "Couldn’t update your wishlist.";
+        }
+        finally
+        {
+            busy = false;
+            refreshing = null;
+        }
+    }
+
+    public void Dispose() => lifetime.Cancel();
+}

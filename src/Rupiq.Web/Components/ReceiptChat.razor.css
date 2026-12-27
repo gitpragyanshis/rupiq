@@ -1,20 +1,27 @@
 .receipt-layout {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(250px, 1fr);
+    grid-template-columns: minmax(0, 1fr) clamp(240px, 21vw, 300px);
     gap: 18px;
     align-items: start;
     margin-top: 22px;
 }
-.thread { padding: clamp(16px, 3vw, 36px); overflow-wrap: anywhere; }
+.thread { border-radius: 20px; padding: clamp(16px, 3vw, 36px); overflow-wrap: anywhere; }
 .thread h2 { font-size: 23px; letter-spacing: -.6px; }
 .thread p, .history p { color: var(--muted); margin: 8px 0 20px; }
-.speaker, .attachment, .check, .camera, .actions, .options {
+.attachment, .check, .camera, .actions, .options {
     display: flex;
     align-items: center;
     gap: 10px;
 }
-.speaker { font-weight: 650; color: var(--accent); margin-bottom: 20px; }
-.spark { background: #f0edff; border-radius: 10px; font-size: 23px; padding: 2px 9px; }
+.thread > * { max-width: 760px; margin-inline: auto; }
+.history { border-radius: 16px; padding: 18px; }
+.history p, .history button { font-size: 13px; }
+.chat-help { color: var(--muted); font-size: 12px; text-align: center; margin-top: 20px; }
+.chat-help summary { cursor: pointer; }
+.chat-help p { text-align: left; margin: 10px 0; }
+.thread .command { justify-content: flex-start; width: 100%; border: none; margin: 0; background: #f5f3ff; text-align: left; font-size: 13px; }
+.command strong, .thread .hint { color: var(--accent); }
+.spark { display: inline-grid; place-items: center; width: 46px; height: 46px; background: linear-gradient(145deg,#9072fc,#4d37bd); color: white; border-radius: 15px; font-size: 27px; box-shadow: 0 6px 20px #7257e733; margin-bottom: 16px; }
 .attachment { background: #f1efff; width: fit-content; max-width: 100%; padding: 12px 16px; border-radius: 16px 16px 3px 16px; margin: 0 0 22px auto; }
 .attachment ::deep svg { flex-shrink: 0; }
 .options, .actions { flex-wrap: wrap; gap: 10px 18px; }
@@ -59,23 +66,24 @@ button:disabled { opacity: .55; cursor: default; }
     .actions button { flex: 1 0 100%; }
 }
 
-.thread [role=log] { max-height: 44dvh; overflow-y: auto; scrollbar-gutter: stable; }
-.welcome { padding: clamp(22px,7vh,74px) 0 12px; }
-.welcome h2 { font-size: clamp(25px,3vw,36px); letter-spacing: -.04em; }
+.thread [role=log] { max-height: 44dvh; overflow-y: auto; scrollbar-gutter: stable both-edges; }
+.welcome { text-align: center; padding: clamp(18px,6vh,70px) 0 4px; }
+.thread .welcome h2 { margin: 0; font-size: clamp(25px,3vw,36px); letter-spacing: -.04em; }
 .bubble { width: fit-content; max-width: 92%; padding: 14px 0; white-space: pre-wrap; line-height: 1.55; }
 .mine { margin: 12px 0 0 auto; padding: 11px 16px; background: #efedff; color: #41358b; border-radius: 17px 17px 4px 17px; }
 .suggestions, .tools, .file-card, .pick { display: flex; align-items: center; gap: 8px; }
-.suggestions { flex-wrap: wrap; gap: 0 8px; }
+.suggestions { flex-wrap: wrap; justify-content: center; gap: 0 8px; }
+.suggestions .buy { color: var(--accent); background: #f3f1ff; border-color: #ded9ff; font-weight: 600; }
 .suggestions button { font-size: 13px; border-radius: 24px; min-height: 36px; }
-.composer { margin: 16px 0 10px; border: 1px solid #cbc8df; box-shadow: 0 4px 18px #29205e0a; border-radius: 18px; padding: 12px; }
+.composer { margin: 12px auto 10px; border: 1px solid #cbc8df; box-shadow: 0 6px 26px #29205e10; border-radius: 18px; padding: 12px; }
 .composer:focus-within, .dragging .composer { border-color: var(--accent); box-shadow: 0 0 0 3px #edeaff; }
 .dragging .composer { background: #f6f4ff; }
 .composer textarea { display: block; width: 100%; background: transparent; border: 0; outline: none; padding: 6px; resize: vertical; font: inherit; font-size: 16px; line-height: 1.5; }
-.tools { margin-top: 8px; }
+.tools { margin-top: 8px; flex-wrap: wrap; gap: 5px; }
 .pick { position: relative; width: 44px; height: 44px; justify-content: center; background: #f5f4fa; border-radius: 50%; overflow: hidden; }
 .pick:hover, .pick:focus-within { background: #e9e5ff; color: var(--accent); }
 .pick:has(input:disabled) { opacity: .45; }
-.thread .send { margin: 0 0 0 auto; border-radius: 24px; padding-inline: 20px; }
+.thread .send { margin: 0 0 0 auto; border-radius: 24px; width: 44px; padding: 0; }
 .send span { font-size: 21px; }
 .file-card { background: #f6f5fb; padding: 8px; border-radius: 12px; }
 .file-card img { width: 54px; height: 54px; object-fit: contain; }
@@ -85,17 +93,22 @@ button:disabled { opacity: .55; cursor: default; }
 .history > button { grid-template-columns: minmax(0,1fr); }
 .history .bar { margin-top: 24px; }
 
-.speech-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; }
-.speech-row select { flex: 1 1 115px; max-width: 190px; border: 1px solid #d3d2dc; border-radius: 12px; padding: 0 8px; }
+.speech-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-left: auto; min-width: 0; }
+.speech-row select { width: 128px; max-width: 100%; border: none; color: var(--muted); background: transparent; border-radius: 12px; padding: 0 8px; }
 .thread .speech-row button, .thread .listen { margin: 0; color: var(--accent); border-radius: 24px; background: #f1efff; border: 0; padding: 0 12px; }
+.speech-row + .send { margin-left: 0; }
 .thread .speech-row .stop { color: #a51e31; background: #ffedf0; }
 .composer small:not(:empty) { display: block; color: var(--muted); margin: 6px 0; }
 .thread audio { display: block; width: min(100%, 320px); }
 @media (max-width: 480px) {
     .speech-row select:disabled { max-width: none; flex-basis: 100%; }
-    .tools { flex-wrap: wrap; }
-    .thread .send { padding-inline: 12px; }
+    .speech-row { order: 1; width: 100%; justify-content: space-between; }
+    .thread .send { margin-left: auto; }
     .composer { padding: 8px; }
     .thread .suggestions button { min-height: 44px; }
     .welcome { padding-top: 10px; }
 }
+.inline-review { padding: 16px 0 0; border-top: 1px solid var(--line); border-radius: 0; }
+.inline-review .attachment { margin: 0 0 12px; }
+.inline-review .receipt-panel { margin: 0; max-width: 640px; }
+.receipt-panel form { gap: 14px; }

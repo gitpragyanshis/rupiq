@@ -43,7 +43,29 @@ public class PlanningTests
         Assert.Contains(expected, await Ask(new(), "How much did I spend at " + merchant + "?"));
     }
 
+    [Fact]
+    public async Task OdiaBreakdownKeepsNovemberAndSpeaksTheLeadingCategories()
+    {
+        using var client = new HttpClient(new Translation("Unexpected translation")) { BaseAddress = SarvamBills.Endpoint };
+        client.DefaultRequestHeaders.Add("api-subscription-key", "offline");
+        var chat = new SpendingChat(client);
+        var memory = new SpendingContext();
+        foreach (var question in new[] { "ଲାଷ୍ଟ ମାସରେ ମୋର କେଉଁଠି କେତେ ଖର୍ଚ୍ଚ ହେଇଛି?", "ବ୍ରେକ୍ ଡାଉନ୍ ଦିଅ କେତେ ଖର୍ଚ୍ଚ ହେଇଛି ।" })
+        {
+            var reply = await chat.Localized(new(question, [], Language: "od-IN"), new(new Reader(), Today, null, memory), default);
+            var text = await reply.Stream.SingleAsync();
+            var spoken = SpeechRequest.FromReply(text, reply.Language).Text;
+            Assert.Contains("Groceries", spoken);
+            Assert.Contains("₹4,825", spoken);
+            Assert.Contains("79.3%", spoken);
+            Assert.Contains("₹1,000", spoken);
+            Assert.Contains("₹3,825.00", text);
+            Assert.DoesNotContain("Dec", text);
+        }
+    }
+
     [Theory]
+    [InlineData("Breakdown")]
     [InlineData("On what I spent?")]
     [InlineData("What did I spend it on?")]
     [InlineData("And on what?")]
@@ -151,6 +173,26 @@ public class PlanningTests
                     translated_text = translated
                 })
             };
+        }
+    }
+
+    [Fact]
+    public async Task BreakdownPreservesAmountsAndPeriodAcrossAllChatLanguages()
+    {
+        foreach (var language in ChatLanguages.All.Keys)
+        {
+            var state = new SpendingContext();
+            await Ask(state, "How much did I spend last month?");
+            using var client = new HttpClient(new Translation("Give me a breakdown of how much I spent")) { BaseAddress = SarvamBills.Endpoint };
+            client.DefaultRequestHeaders.Add("api-subscription-key", "offline");
+            var query = language == "en-IN" ? "Give me a breakdown of how much I spent" : "विवरण";
+            var result = await new SpendingChat(client).Localized(new(query, [], Language: language), new(new Reader(), Today, null, state), default);
+            var text = await result.Stream.SingleAsync();
+            Assert.Equal(language, result.Language);
+            Assert.Contains("₹4,825", text);
+            Assert.Contains("Groceries · ₹3,825.00 · 79.3%", text);
+            Assert.Contains("Dining · ₹1,000.00 · 20.7%", text);
+            Assert.DoesNotContain("Dec", text);
         }
     }
 

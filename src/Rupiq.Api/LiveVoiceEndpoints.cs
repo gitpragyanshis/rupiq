@@ -139,12 +139,17 @@ internal static class LiveVoiceEndpoints
             await Notify(socket, "error", "The selected receipt is unavailable. Reopen chat to refresh it.", ct);
             return;
         }
-        var tools = new SpendingTools(new ChatEndpoints.LedgerReader(db, ledger.Id), DateOnly.FromDateTime(DateTime.Today), receipt, services.GetRequiredService<ConversationStore>().Get(ledger.Id, turn.ThreadId));
+        var memory = services.GetRequiredService<ConversationStore>().Get(ledger.Id, turn.ThreadId);
         var language = turn.Language == "auto"
-            ? ChatLanguages.VoiceLanguage(transcript.Text, transcript.Language, tools.ContextLanguage)
+            ? ChatLanguages.VoiceLanguage(transcript.Text, transcript.Language, memory.LastLanguage)
             : turn.Language;
-        var result = await services.GetRequiredService<SpendingChat>().Localized(
-            new(transcript.Text, turn.History, turn.ReceiptId, language, turn.ThreadId), tools, ct);
+        var result = await services.GetRequiredService<ConversationFlow>().Answer(
+            new(transcript.Text, turn.History, turn.ReceiptId, language, turn.ThreadId), receipt, ct,
+            preview: (text, token) => Notify(socket, "preview", text, token));
+        if (result.Shopping)
+        {
+            await Notify(socket, "shopping", JsonSerializer.Serialize(result.Prompt, JsonSerializerOptions.Web), ct);
+        }
         var answer = new StringBuilder();
         await foreach (var chunk in result.Stream.WithCancellation(ct))
         {

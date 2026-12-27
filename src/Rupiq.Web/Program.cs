@@ -14,20 +14,6 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 var app = builder.Build();
-// A tunnel left running across a profile switch must never serve the personal ledger.
-if (!builder.Configuration.GetValue<bool>("SeedSampleData"))
-{
-    app.Use(async (context, next) =>
-    {
-        if (context.Request.Headers.ContainsKey("CF-Ray") ||
-            context.Request.Host.Host.EndsWith(".trycloudflare.com", StringComparison.OrdinalIgnoreCase))
-        {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            return;
-        }
-        await next();
-    });
-}
 app.MapHealthChecks("/health");
 
 // Configure the HTTP request pipeline.
@@ -42,10 +28,7 @@ app.UseHttpsRedirection();
 
 app.UseAntiforgery();
 app.UseWebSockets();
-if (builder.Configuration.GetValue<bool>("SeedSampleData"))
-{
-    Rupiq.Web.Workspace.Configure(app);
-}
+Rupiq.Web.Workspace.Configure(app);
 app.MapVoiceRelay();
 
 app.MapStaticAssets();

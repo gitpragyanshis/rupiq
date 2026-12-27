@@ -5,6 +5,8 @@ namespace Rupiq.Infrastructure.Data;
 
 public sealed class RupiqDbContext(DbContextOptions<RupiqDbContext> options) : DbContext(options)
 {
+    public DbSet<Wish> Wishes => Set<Wish>();
+    public DbSet<Coupon> Coupons => Set<Coupon>();
     public DbSet<InboxEmail> InboxEmails => Set<InboxEmail>();
     public DbSet<TransactionSource> TransactionSources => Set<TransactionSource>();
     public DbSet<User> Users => Set<User>();
@@ -33,6 +35,16 @@ public sealed class RupiqDbContext(DbContextOptions<RupiqDbContext> options) : D
     {
         modelBuilder.HasPostgresExtension("vector");
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(RupiqDbContext).Assembly);
+        ConfigureAudit<Wish>(modelBuilder);
+        var wish = modelBuilder.Entity<Wish>();
+        wish.HasOne<User>().WithMany().HasForeignKey(w => w.UserId);
+        wish.HasIndex(w => new { w.UserId, w.ProductKey }).IsUnique();
+        wish.Property(w => w.Listings).HasColumnType("jsonb");
+        ConfigureAudit<Coupon>(modelBuilder);
+        var coupon = modelBuilder.Entity<Coupon>();
+        coupon.HasOne<InboxEmail>().WithOne().HasForeignKey<Coupon>(c => new { c.UserId, c.EmailId })
+            .HasPrincipalKey<InboxEmail>(m => new { m.UserId, m.Id });
+        coupon.HasIndex(c => new { c.UserId, c.Merchant, c.Code }).IsUnique();
         ConfigureAudit<InboxEmail>(modelBuilder);
         ConfigureAudit<TransactionSource>(modelBuilder);
         modelBuilder.Entity<User>().HasIndex(u => u.GuestExpiresAt);

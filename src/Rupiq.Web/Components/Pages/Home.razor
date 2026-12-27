@@ -27,15 +27,26 @@
     <main>
         @if (sample)
         {
-            <p class="demo-notice">Guest demo · Sample data only · This workspace expires after 24 hours.</p>
+            <div class="demo-notice" data-sample>
+                <span><strong>Sample data only</strong> · Expires after 24 hours</span>
+                <button class="link" @onclick="OpenReset">Reset sample workspace</button>
+                @if (!Clients.GuestOnly)
+                {
+                    <button class="link" @onclick="ReturnToPersonal">Back to personal</button>
+                }
+            </div>
         }
         @if (section == "Inbox")
         {
-            <Inbox Simulate="simulate" Review="id => BeginReview([id])" Ask="Discuss" />
+            <Inbox @key="inboxKey" ConfigureEmails="OpenEmails" Categories="Categories" Today="today" Ask="Discuss" />
+        }
+        else if (section == "Savings")
+        {
+            <Savings @key="inboxKey" OpenCouponsFirst="openCouponTab" Sample="sample" Simulate="OpenCoupons" Chat='() => Navigate("Chat")' />
         }
         else if (section == "Chat")
         {
-            <ReceiptChat @key="reviewKey" Sample="sample" Categories="Categories" Today="today" Saved="ReceiptSaved" />
+            <ReceiptChat Sample="sample" Categories="Categories" Today="today" Saved="ReceiptSaved" />
         }
         else
         {
@@ -52,23 +63,45 @@
                 <button @onclick='() => section = "Chat"'><Glyph Name="Chat" />Ask Rupiq</button>
                 <button class="primary" @onclick='() => Open("Add expense")'><Glyph Name="Add" />Add expense</button>
             </div>
-            @if (section == "Overview" && sample)
+            @if (section == "Overview")
             {
-                <div class="insight">
-                    @if (Groups.FirstOrDefault() is { AmountMinor: > 0 } top)
+                <div class="simulation" role="group" aria-label="Sample data tools">
+                    <div class="simulation-actions">
+                        <button @onclick="OpenEmails">
+                            <span class="sim-icon"><Glyph Name="Inbox" /></span>
+                            <span>Simulate email<small>Review bills and statements</small></span>
+                        </button>
+                        <button @onclick="OpenCoupons">
+                            <span class="sim-icon"><Glyph Name="Savings" /></span>
+                            <span>Simulate coupon emails<small>Find offers for your wishlist</small></span>
+                        </button>
+                        <button type="button" @onclick='() => dialog = "History"'>
+                            <span class="sim-icon"><Glyph Name="Calendar" /></span>
+                            <span>Generate history<small>Customize 3 or 6 months of spending</small></span>
+                        </button>
+                    </div>
+                    @if (!sample || hasHistory || Total > 0)
                     {
-                        <span><strong>@top.Name</strong> leads in @MonthName at @Money(top.AmountMinor).
-                            @if (Previous > 0)
+                        <div class="simulation-note">
+                            @if (!sample)
                             {
-                                <span>Total spending is @Money(Math.Abs(Total - Previous)) @(Total >= Previous ? "above" : "below") the same period last month.</span>
+                                <span>Sample data stays separate from personal expenses.</span>
+                                <button class="link" @onclick="OpenReset">Reset sample workspace</button>
                             }
-                        </span>
-                    }
-                    <button @onclick="SimulateEmail"><Glyph Name="Inbox" />Simulate email</button>
-                    <button @onclick='() => dialog = "History"'><Glyph Name="Calendar" />Generate history</button>
-                    @if (hasHistory)
-                    {
-                        <button class="link" disabled="@saving" @onclick="ClearHistory">Clear generated history</button>
+                            else if (Groups.FirstOrDefault() is { AmountMinor: > 0 } top)
+                            {
+                                <span><strong>@top.Name</strong> leads in @MonthName at @Money(top.AmountMinor).
+                                    @if (Previous > 0)
+                                    {
+                                        <span>Total spending is @Money(Math.Abs(Total - Previous)) @(Total >= Previous ? "above" : "below") the same period last month.</span>
+                                    }
+                                </span>
+                            }
+                            @if (hasHistory)
+                            {
+                                <button class="link" disabled="@saving" @onclick="ClearHistory">Clear generated history</button>
+                            }
+                        </div>
                     }
                 </div>
             }
@@ -121,6 +154,25 @@
                         }
                     </article>
                 }
+                @if (section == "Overview")
+                {
+                    <WishlistOverview Sample="sample" Open='() => Navigate("Savings")' Chat='() => Navigate("Chat")' />
+                    <article>
+                        <div class="bar"><h2>Savings tip</h2><small>@today.ToString("MMMM yyyy", India)</small></div>
+                        @if (Rupiq.Contracts.SpendingTip.ForMonth(expenses, today) is { } tip)
+                        {
+                            <p>You’ve spent <b>@Money(tip.AmountMinor)</b> on @tip.Category.ToLowerInvariant() this month.</p>
+                            <div class="total">@Money(tip.SavingMinor)</div>
+                            <small>Potential savings on a similar month with a 10% cut</small>
+                            <p>@tip.Suggestion</p>
+                            <button class="link" @onclick="() => ReviewCategory(tip.Category)">Review @tip.Category.ToLowerInvariant() →</button>
+                        }
+                        else
+                        {
+                            <p>Record an expense this month to see a savings idea based on your spending.</p>
+                        }
+                    </article>
+                }
                 @if (section != "Categories")
                 {
                     var rows = Current.Where(e => e.Merchant.Contains(search, StringComparison.OrdinalIgnoreCase) || e.Category.Contains(search, StringComparison.OrdinalIgnoreCase) ||
@@ -163,9 +215,45 @@
         }
     </main>
 </div>
-@if (sample && dialog == "History")
+@if (dialog == "History")
 {
     <HistoryDialog Categories="Categories" Closed='() => dialog = ""' Generated="HistoryChanged" />
+}
+else if (dialog is "Simulate email" or "Simulate coupon emails" or "Reset sample workspace")
+{
+    <div class="overlay" @onkeydown="OnDialogKeyDown">
+        <section role="dialog" aria-modal="true" aria-label="@dialog">
+            <h2>@dialog</h2>
+            <form @onsubmit="ConfirmSimulation" @onsubmit:preventDefault>
+                @if (dialog != "Reset sample workspace")
+                {
+                    <label>Number of emails
+                        <input autofocus required type="number" min="1" max="100" @bind="emailCount" />
+                    </label>
+                    @if (dialog == "Simulate coupon emails")
+                    {
+                        <small>Sarvam reads each sample email and extracts the offer. Scans use credits. Unverified messages stay in Inbox for review.</small>
+                    }
+                    else
+                    {
+                        <small>Choose 1–100 sample emails. Each run uses one batch. Sarvam checks every message and may use credits. Your real inbox stays private.</small>
+                    }
+                }
+                else
+                {
+                    <p>This removes all sample expenses, wishlist items, coupons, emails, receipts and chats and restores the email batch allowance. Your personal data stays unchanged.</p>
+                }
+                @if (saveError != "")
+                {
+                    <p role="alert">@saveError</p>
+                }
+                <div class="bar">
+                    <button type="button" disabled="@saving" @onclick='() => dialog = ""'>Cancel</button>
+                    <button class="primary" type="submit" disabled="@saving">@(saving ? "Working…" : dialog == "Reset sample workspace" ? "Reset workspace" : "Start simulation")</button>
+                </div>
+            </form>
+        </section>
+    </div>
 }
 else if (dialog != "")
 {

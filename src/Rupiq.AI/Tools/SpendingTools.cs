@@ -219,12 +219,28 @@ public sealed partial class SpendingTools(ISpendingReader reader, DateOnly today
                 LeadingCategory = groups[0].Key
             };
         }
-        if (style != null && view is "categories" or "merchants")
+        if (view is "categories" or "merchants" && sum > 0 && groups.Length > 0)
         {
-            var lines = groups.Select(g => $"{g.Key}, {ConversationStyle.Amount(g.Total)}.");
-            var counts = string.Join(", ", groups.Select(g => $"{g.Key} ({g.Count})"));
-            return Say(filter + string.Format(style.Breakdown, when) + " " + string.Join(" ", lines),
-                $"{Period(from, through)} · 🧾 {counts}");
+            string Share(long value) => (100m * value / sum).ToString("0.#", India) + "%";
+            var lead = groups[0];
+            var rowsByGroup = groups.Select(g => $"{g.Key} · {Money(g.Total)} · {Share(g.Total)} · 🧾 {g.Count}");
+            var table = string.Join("\n", rowsByGroup);
+            if (style == null && SeparateFacts)
+            {
+                return Breakdown([
+                    ("Total spending", $"{total} · {label} · 🧾 {rows.Length}"),
+                    ("Largest share", $"{lead.Key} · {Money(lead.Total)} · {Share(lead.Total)}"),
+                    (view == "categories" ? "By category" : "By merchant", table)
+                ]);
+            }
+            if (style != null)
+            {
+                var intro = string.Format(style.Spent, when, ConversationStyle.Amount(sum));
+                var highlights = groups.Take(2).Select(g => $"{g.Key}, {ConversationStyle.Amount(g.Total)} ({Share(g.Total)})");
+                var summary = style.Summary(ReplyLanguage, string.Join(". ", highlights));
+                return Say($"{filter}{intro} {summary}", $"{Period(from, through)} · 🧾 {rows.Length}\n{table}");
+            }
+            return $"You spent {total} across {rows.Length} {count} ({label}). {lead.Key} accounted for {Share(lead.Total)}.\n{table}";
         }
         var details = groups.Select(g => $"{g.Key} · {Money(g.Total)} ({g.Count})");
         var heading = view == "recurring" ? "Merchants seen in multiple months" : view == "frequent" ? "Most visited merchants" : $"Spending by {view}";

@@ -13,7 +13,7 @@
 </head>
 
 <body>
-    <Routes @rendermode="InteractiveServer" GuestToken="@Workspace.Token" />
+    <Routes @rendermode="InteractiveServer" GuestToken="@Workspace.Token" GuestOnly="@Workspace.GuestOnly" />
     <ReconnectModal />
     <script src="@Assets["chat.js"]"></script>
     <script type="module" src="@Assets["voice-call.js"]"></script>

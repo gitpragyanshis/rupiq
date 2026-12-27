@@ -4,23 +4,31 @@ using Xunit;
 public class SimulatedInboxTests
 {
     [Fact]
-    public void DefaultBatchQueuesOnlyTenMessagesAndSharesPaymentReference()
+    public void DefaultBatchQueuesAllMessagesAndSharesPaymentReference()
     {
         var today = new DateOnly(2026, 12, 25);
         var batch = new SimulatedInbox(new()).Generate(Guid.NewGuid(), today, 0);
-        InboxEndpoints.FilterInbox(batch);
         Assert.Equal(50, batch.Emails.Count);
-        Assert.Equal(40, batch.Emails.Count(m => m.Status == "Skipped"));
-        Assert.Equal(10, batch.Emails.Count(m => m.Status == "Queued"));
-        Assert.All(batch.Emails.Where(m => m.Subject is "Payment failed" or "Your login OTP" || m.Subject.Contains("Festival sale")),
-            m => Assert.Equal("Skipped", m.Status));
+        Assert.All(batch.Emails, m => Assert.Equal("Queued", m.Status));
         Assert.Equal(2, batch.Attachments.Count(a => a.Bill.Handwritten));
         Assert.Single(batch.Attachments, a => a.Bill.ContentType == "application/pdf");
-        var purchases = batch.Emails.Where(m => InboxText.Identify(m.Body) != "Skip")
-            .SelectMany(m => InboxText.Extract(m.Body, today)).ToList();
-        Assert.Equal(9, purchases.Count);
-        Assert.Equal(7, purchases.DistinctBy(p => (p.Reference, p.Expense)).Count());
-        Assert.Equal(3, purchases.Count(p => p.Expense.Merchant == "Mango Leaf Cafe"));
+        var reference = batch.Emails[0].Body.Split('\n')[0].Split('|').Last().Trim();
+        Assert.Contains(reference, batch.Emails[6].Body);
+        Assert.DoesNotContain(reference, batch.Emails[1].Body);
+    }
+
+    [Fact]
+    public void InboxReceiptPreviewCanBeUploadedAsASeparateFile()
+    {
+        var batch = new SimulatedInbox(new()).Generate(Guid.NewGuid(), new DateOnly(2026, 12, 25), 0);
+        foreach (var (bill, bytes) in batch.Attachments.Where(a => a.Bill.Handwritten))
+        {
+            Assert.Single(batch.Emails, mail => mail.BillId == bill.Id);
+            var preview = ReceiptPreview.Create(bytes);
+            Assert.Equal("image/jpeg", preview.Type);
+            Assert.Equal("image/jpeg", ReceiptPreview.Create(preview.Jpeg).Type);
+            Assert.False(bytes.AsSpan().SequenceEqual(preview.Jpeg));
+        }
     }
 
     [Theory]
@@ -32,7 +40,7 @@ public class SimulatedInboxTests
         var today = new DateOnly(2026, 12, 25);
         var batch = new SimulatedInbox(new()).Generate(Guid.NewGuid(), today, 0);
         var mail = Assert.Single(batch.Emails, m => m.Sender == merchant);
-        var purchase = EmailProcessor.ValidateReceipt(mail, new("Bill", 0.4, "Unknown", 0.1, 0.7, 0.7), today);
+        var purchase = EmailProcessor.ValidateReceipt(mail, InboxExtractionTests.Paid(mail.Body), today);
         Assert.NotNull(purchase);
         Assert.Equal(paise, purchase.Expense.AmountMinor);
         Assert.Equal("Groceries", purchase.Expense.Category);
@@ -49,10 +57,9 @@ public class SimulatedInboxTests
         var options = new InboxSettings { EmailCount = total, FinancialEmailCount = financial };
         options.Validate();
         var batch = new SimulatedInbox(options).Generate(Guid.NewGuid(), new DateOnly(2026, 1, 1), 1);
-        InboxEndpoints.FilterInbox(batch);
         Assert.Equal(total, batch.Emails.Count);
-        Assert.Equal(financial, batch.Emails.Count(m => m.Status == "Queued"));
-        Assert.Equal(total - financial, batch.Emails.Count(m => m.Status == "Skipped"));
+        Assert.All(batch.Emails, m => Assert.Equal("Queued", m.Status));
+        Assert.Equal(financial, batch.Emails.Count(m => m.BillId != null || m.Body.Contains('|') || m.Subject == "UPI payment confirmation"));
         Assert.Equal(batch.Attachments.Count, batch.Emails.Count(m => m.BillId.HasValue));
     }
 
@@ -65,5 +72,31 @@ public class SimulatedInboxTests
     {
         var options = new InboxSettings { EmailCount = total, FinancialEmailCount = financial };
         Assert.Throws<InvalidOperationException>(options.Validate);
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(7, 1)]
+    [InlineData(25, 5)]
+    [InlineData(100, 20)]
+    public void SelectedCountAppliesToOneBatchOnly(int count, int financial)
+    {
+        var source = new SimulatedInbox(new());
+        var today = new DateOnly(2026, 12, 26);
+        var user = Guid.NewGuid();
+        var batch = source.Generate(user, today, 0, count);
+        Assert.Equal(count, batch.Emails.Count);
+        Assert.All(batch.Emails, m => Assert.Equal("Queued", m.Status));
+        Assert.Equal(financial, batch.Emails.Count(m => m.BillId != null || m.Body.Contains('|') || m.Subject == "UPI payment confirmation"));
+        Assert.Equal(50, source.Generate(user, today, 1).Emails.Count);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(101)]
+    public void RejectsOutOfRangeBatchSize(int count)
+    {
+        var source = new SimulatedInbox(new());
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.Generate(Guid.NewGuid(), new DateOnly(2026, 12, 26), 0, count));
     }
 }

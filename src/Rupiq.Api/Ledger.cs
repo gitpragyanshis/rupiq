@@ -2,13 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using Rupiq.Core;
 using Rupiq.Infrastructure.Data;
 
-internal sealed record Ledger(bool Sample)
+internal sealed class Ledger
 {
+    public bool Sample => GuestId.HasValue;
     public Guid? GuestId
     {
         get; set;
     }
-    public Guid Id => Sample ? GuestId ?? throw new InvalidOperationException("Missing guest") : LocalProfiles.Personal;
+    public Guid Id => GuestId ?? LocalProfiles.Personal;
 
     public static Task LockAsync(RupiqDbContext db, Guid id, CancellationToken ct) =>
         db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({id.ToString()}, 0))", ct);

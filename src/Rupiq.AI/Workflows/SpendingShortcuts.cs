@@ -20,6 +20,20 @@ internal static class SpendingShortcuts
     public static async Task<string?> Answer(ChatRequest request, SpendingTools tools, CancellationToken ct)
     {
         var text = Normalize(InboxText.NormalizeDigits(request.Question));
+        // Recognize spoken Odia before translation can turn a breakdown into a total.
+        if (tools.ReplyLanguage == "od-IN")
+        {
+            var odia = Regex.Match(text, @"^(?:(ଗତ|ଲାଷ୍ଟ|ଲାଷ୍ଟ୍|ଏହି|ଏ) ମାସରେ )?(?:ମୋର? )?(?:କେଉଁଠି କେତେ|କେଉଁଥିରେ କେତେ|କେଉଁଠି କେତେ କେତେ|(?:ବ୍ରେକ୍?\s*ଡାଉନ୍?|break\s*down)(?: ଦିଅନ୍ତୁ| ଦିଅ)?(?: କେତେ)?)(?: ଖର୍ଚ(?:୍ଚ)? (?:ହେଇଛି|ହୋଇଛି|ହେଲା|କରିଛି))?$");
+            if (odia.Success)
+            {
+                text = "break it down" + (odia.Groups[1].Value switch
+                {
+                    "" => "",
+                    "ଏ" or "ଏହି" => " this month",
+                    _ => " last month"
+                });
+            }
+        }
         // Hindi "kal" can also mean tomorrow. Match only completed spending questions.
         if (Regex.IsMatch(text, @"^(?:kal (?:maine|mene|humne)|(?:maine|mene|humne) kal) kitna kharch(?:a)? kiya(?: tha)?$|^(?:कल (?:मैंने|हमने)|(?:मैंने|हमने) कल) कितना खर्चा? किया(?: था)?$"))
         {
@@ -111,7 +125,7 @@ internal static class SpendingShortcuts
             return await tools.Report("categories", SpendingTools.Iso(prior?.From ?? dates.From),
                 SpendingTools.Iso(prior?.Through ?? dates.Through), "", prior?.Merchant ?? "", 1, ct);
         }
-        if (Regex.IsMatch(text, @"^(?:(?:and|okay|ok|so)[, ]+)?(?:on what (?:(?:did )?(?:i|we) (?:spend|spent)(?: it)?|exactly)|on what|what (?:did )?(?:i|we) (?:spend|spent)(?: it| that| my money)? on|what was (?:it|that) spent on|break (?:it|that) down|show (?:me )?(?:the |a )?breakdown|where did (?:it|that) go|where did my money go|show categories)$"))
+        if (Regex.IsMatch(text, @"^(?:(?:and|okay|ok|so)[, ]+)?(?:on what (?:(?:did )?(?:i|we) (?:spend|spent)(?: it)?|exactly)|on what|what (?:did )?(?:i|we) (?:spend|spent)(?: it| that| my money)? on|what was (?:it|that) spent on|break (?:it|that) down|(?:(?:give|show)(?: me)? )?(?:the |a )?(?:category )?break ?down(?: please)?|where (?:and how much|did i spend how much)|how much did i spend (?:where|on each category|by category)|(?:give|show)(?: me)? (?:a |the )?breakdown of (?:how much i spent|my spending|expenses)|where did (?:it|that) go|where did my money go|show categories)$"))
         {
             var prior = period.Success ? null : memory.Filter;
             var view = prior?.Merchant.Length > 0 || prior?.Item.Length > 0 ? "items"

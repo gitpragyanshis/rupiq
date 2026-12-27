@@ -1,0 +1,11 @@
+.watch { overflow-wrap: anywhere; }
+.watch p, .watch small { color: var(--muted); }
+.product { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
+.product button { font-size: 13px; }
+.prices { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin-top: 8px; }
+.prices b { font-variant-numeric: tabular-nums; }
+.prices small:last-child { margin-left: auto; }
+.coupon { margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: #f4f2ff; font-size: 13px; }
+.coupon b, a { color: var(--accent); }
+.watch [role=alert] { color: #98312f; }
+[role=status] { color: var(--muted); font-size: 13px; }

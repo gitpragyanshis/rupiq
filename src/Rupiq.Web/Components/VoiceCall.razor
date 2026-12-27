@@ -11,37 +11,47 @@
     <dialog aria-label="Voice conversation with Rupiq">
         <div class="call">
             <div class="top">
-                <strong>Rupiq <span>Voice</span></strong>
-                <button aria-label="Close voice mode" data-close>×</button>
+                <strong><span aria-hidden="true">✦</span> Rupiq Voice</strong>
+                <button aria-label="Close voice mode" data-close><Glyph Name="Close" /></button>
             </div>
             <div class="stage">
                 <div class="orb" aria-hidden="true">
-                    <svg viewBox="0 0 80 60">
-                        <path d="M10 25v10m12-19v28M34 5v50M46 12v36M58 18v24m12-17v10" />
-                    </svg>
+                    <div class="wave">
+                        <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                    </div>
                 </div>
                 <h2 role="status">Talk to Rupiq</h2>
                 <p data-caption dir="auto">Try “How much did I spend this month?”</p>
             </div>
             <details>
-                <summary>Transcript</summary>
+                <summary>Conversation transcript</summary>
                 <div data-log role="log" aria-label="Voice transcript"></div>
             </details>
             <div data-setup>
-                <select aria-label="Conversation language">
-                    <option value="auto">Auto-detect language</option>
-                    @foreach (var entry in ChatLanguages.All.Where(pair => ChatLanguages.CanSpeak(pair.Key)))
-                    {
-                        <option value="@entry.Key">@entry.Value</option>
-                    }
-                </select>
-                <p>Calls continue this chat. Completed replies appear here and in chat. Questions are sent automatically. An external AI service processes speech and reads replies aloud, including financial details. Charges may apply.</p>
-                <button class="primary" data-start>Start conversation</button>
+                <label class="language">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3q-9 9 0 18q9-9 0-18" /></svg>
+                    <select aria-label="Conversation language">
+                        <option value="auto">Auto-detect language</option>
+                        @foreach (var entry in ChatLanguages.All.Where(pair => ChatLanguages.CanSpeak(pair.Key)))
+                        {
+                            <option value="@entry.Key">@entry.Value</option>
+                        }
+                    </select>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+                </label>
+                <button class="primary" data-start>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m5-9v14m5-17v20m5-16v12m5-8v4" /></svg>
+                    Start conversation
+                </button>
+                <p>Questions go to Sarvam automatically. Replies appear in this chat and play aloud, including financial details. Charges may apply.</p>
             </div>
             <div class="controls" hidden>
-                <button data-mute aria-pressed="false">Mute</button>
-                <button data-skip>Interrupt</button>
-                <button data-end>End call</button>
+                <button data-mute aria-pressed="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /><path class="slash" d="M3 3l18 18" /></svg>
+                    <span>Mute</span>
+                </button>
+                <button data-skip><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" /></svg>Interrupt</button>
+                <button data-end><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 14q10-10 20 0l-3 4-4-2v-3H9v3l-4 2Z" /></svg>End call</button>
             </div>
         </div>
     </dialog>
@@ -51,7 +61,7 @@
     [Parameter] public bool Disabled { get; set; }
     [Parameter, EditorRequired] public ChatSession.Thread Thread { get; set; } = default!;
     [Parameter] public Guid? ReceiptId { get; set; }
-    [Parameter] public EventCallback<ChatTurn> OnTurn { get; set; }
+    [Parameter] public EventCallback<(ChatTurn Turn, ShoppingPrompt? Prompt)> OnTurn { get; set; }
     private ElementReference element;
     private DotNetObjectReference<VoiceCall>? callback;
 
@@ -62,14 +72,14 @@
     }
 
     [JSInvokable]
-    public Task RecordTurn(Guid threadId, ChatTurn turn)
+    public async Task RecordTurn(Guid threadId, ChatTurn turn, ShoppingPrompt? prompt)
     {
         if (Session.Active != Thread || threadId != Thread.Id || !ChatLanguages.All.ContainsKey(turn.Language) ||
             string.IsNullOrWhiteSpace(turn.Question) || string.IsNullOrWhiteSpace(turn.Answer))
         {
-            return Task.CompletedTask;
+            return;
         }
-        return OnTurn.InvokeAsync(turn);
+        await OnTurn.InvokeAsync((turn, prompt));
     }
 
     public void Dispose() => callback?.Dispose();

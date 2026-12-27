@@ -26,16 +26,58 @@ public partial class ReceiptChat
         get; set;
     }
 
+    [Parameter]
+    public Guid? InlineReceipt
+    {
+        get; set;
+    }
+    [Parameter]
+    public EventCallback Closed
+    {
+        get; set;
+    }
+
     private readonly CancellationTokenSource lifetime = new();
     private HttpClient api = default!;
     private Receipt[] history = [];
     private Receipt? current;
-    private bool busy, handwritten, verified;
+    private ShoppingPrompt? nextPrompt;
+    private Guid? searchId;
+
+    private void RecordVoiceTurn((ChatTurn Turn, ShoppingPrompt? Prompt) result)
+    {
+        var turn = result.Turn;
+        Session.Record(turn.Question, turn.Answer, turn.Language, turn.SmartBuy);
+        Session.Active.FollowUp = result.Prompt;
+    }
+
+    private async Task EditSearch(ShoppingPrompt prompt)
+    {
+        draft = $"{BuyCommand} {prompt.Product}{prompt.Limit} ";
+        await message.FocusAsync();
+    }
+
+    private bool busy, handwritten, verified, shoppingReply;
     private string error = "", preview = "", language = "indic", merchant = "", category = "";
     private DateOnly? spentOn;
     private decimal? amount;
-    private static readonly string[] Prompts = ["How much did I spend?", "Where did my money go?", "Biggest purchase", "Help me save for a camera"];
-    private ElementReference root;
+    private static readonly string[] Prompts = ["How much did I spend?", "Where did my money go?"];
+    private ElementReference root, message;
+    private const string BuyCommand = "/smartbuy";
+    private bool CanShop => staged is null && current is null;
+    private bool SuggestShopping => CanShop && draft.TrimStart().Length > 0 &&
+        BuyCommand.StartsWith(draft.TrimStart(), StringComparison.OrdinalIgnoreCase);
+    private bool ShoppingDraft => draft.TrimStart().StartsWith(BuyCommand + " ", StringComparison.OrdinalIgnoreCase)
+        || draft.TrimStart().StartsWith("Smart Buy:", StringComparison.OrdinalIgnoreCase);
+
+    private async Task StartShopping()
+    {
+        draft = BuyCommand + " ";
+        error = "";
+        detectedLanguage = null;
+        await message.FocusAsync();
+    }
+
     private int picker;
     private IBrowserFile? staged;
     private bool camera;
@@ -129,9 +171,21 @@ public partial class ReceiptChat
         return Send();
     }
 
-    private Task Send() => Run(async () =>
+    private Task Send() => SuggestShopping ? StartShopping() : Submit();
+
+    private Task Submit() => Run(async () =>
     {
         var question = draft.Trim();
+        if (question.StartsWith('/'))
+        {
+            if (!CanShop || !ShoppingDraft || question.Length <= BuyCommand.Length)
+            {
+                error = !CanShop ? "Close or remove the receipt before using Smart Buy."
+                    : "Try /smartbuy Apple AirPods 4 under ₹13,000";
+                return;
+            }
+            question = "Smart Buy: " + question[BuyCommand.Length..].Trim();
+        }
         if (question.Length == 0 && staged is null)
         {
             error = "Type a question or attach a receipt.";
@@ -186,7 +240,8 @@ public partial class ReceiptChat
             }
 
             lifetime.Token.ThrowIfCancellationRequested();
-            Session.Record(question, partialReply, replyLanguage);
+            Session.Record(question, partialReply, replyLanguage, shoppingReply, searchId);
+            Session.Active.FollowUp = nextPrompt;
             detectedLanguage = null;
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
@@ -231,22 +286,48 @@ public partial class ReceiptChat
         {
             Content = JsonContent.Create(new ChatRequest(pending, turns, current?.Id, code, Session.Active.Id))
         };
+        request.Headers.Accept.ParseAdd("application/x-ndjson");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(90));
         using var response = await api.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
         response.EnsureSuccessStatusCode();
-        replyLanguage = response.Content.Headers.ContentLanguage.FirstOrDefault() ?? "en-IN";
-        await foreach (var chunk in response.Content.ReadFromJsonAsAsyncEnumerable<string>(cancellationToken: timeout.Token))
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(timeout.Token));
+        var first = true;
+        while (await reader.ReadLineAsync(timeout.Token) is { } line)
         {
-            partialReply += chunk;
+            var frame = JsonSerializer.Deserialize<ChatEvent>(line, JsonSerializerOptions.Web) ?? throw new IOException();
+            switch (frame.Type)
+            {
+                case "preview":
+                    partialReply = frame.Text;
+                    break;
+                case "delta":
+                    partialReply = first ? frame.Text : partialReply + frame.Text;
+                    first = false;
+                    break;
+                case "done" when !first:
+                    searchId = frame.SearchId;
+                    nextPrompt = frame.Prompt;
+                    shoppingReply = frame.Shopping;
+                    replyLanguage = frame.Language ?? "en-IN";
+                    return;
+                default:
+                    throw new IOException();
+            }
             StateHasChanged();
         }
+        throw new IOException("Incomplete answer.");
     }
 
     protected override async Task OnInitializedAsync()
     {
         api = Clients.CreateClient();
         api.DefaultRequestHeaders.Add("X-Rupiq-Client", "Blazor");
+        if (InlineReceipt.HasValue)
+        {
+            await Refresh();
+            return;
+        }
         try
         {
             voiceEnabled = await api.GetFromJsonAsync<bool>("api/chat/voice/enabled", lifetime.Token);
@@ -266,12 +347,15 @@ public partial class ReceiptChat
             return;
         }
 
-        await JS.InvokeVoidAsync("rupiqChat.bind", root);
-        var preference = await JS.InvokeAsync<string?>("rupiqVoice.preference");
-        if (voiceEnabled && preference != null && ChatLanguages.Valid(preference))
+        if (!InlineReceipt.HasValue)
         {
-            chatLanguage = preference;
-            StateHasChanged();
+            await JS.InvokeVoidAsync("rupiqChat.bind", root);
+            var preference = await JS.InvokeAsync<string?>("rupiqVoice.preference");
+            if (voiceEnabled && preference != null && ChatLanguages.Valid(preference))
+            {
+                chatLanguage = preference;
+                StateHasChanged();
+            }
         }
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
         try
@@ -314,7 +398,10 @@ public partial class ReceiptChat
     {
         Reset();
         current = receipt;
-        Session.Active.ReceiptId = receipt.Id;
+        if (!InlineReceipt.HasValue)
+        {
+            Session.Active.ReceiptId = receipt.Id;
+        }
         merchant = receipt.Merchant ?? "";
         amount = receipt.TotalMinor is long value ? Inr.ToRupees(value) : null;
         spentOn = receipt.BillDate;
@@ -337,7 +424,8 @@ public partial class ReceiptChat
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or System.Text.Json.JsonException)
         {
-            error = "Couldn’t complete that request. Refresh recent receipts to check its status.";
+            error = InlineReceipt.HasValue ? "Couldn’t update the receipt. Close and reopen it to check its status."
+                : "Couldn’t complete that request. Refresh recent receipts to check its status.";
         }
         finally { busy = false; }
     }
@@ -346,6 +434,15 @@ public partial class ReceiptChat
 
     private async Task LoadHistory()
     {
+        if (InlineReceipt is Guid id)
+        {
+            var receipt = await api.GetFromJsonAsync<Receipt>($"api/bills/{id}", lifetime.Token);
+            if (receipt != null && current?.Stage != receipt.Stage)
+            {
+                Select(receipt);
+            }
+            return;
+        }
         history = await api.GetFromJsonAsync<Receipt[]>("api/bills", lifetime.Token) ?? [];
         if (current is { } old)
         {
@@ -386,6 +483,18 @@ public partial class ReceiptChat
     {
         response.EnsureSuccessStatusCode();
         var item = await response.Content.ReadFromJsonAsync<Receipt>(lifetime.Token);
+        if (InlineReceipt.HasValue)
+        {
+            if (item is null || item.Stage is "Discarding" or "Rejected")
+            {
+                await Closed.InvokeAsync();
+            }
+            else
+            {
+                Select(item);
+            }
+            return;
+        }
         if (item is null || item.Stage == "Discarding")
         {
             Detach();

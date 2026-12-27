@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using Rupiq.AI.Workflows;
 using Rupiq.Core;
 using Rupiq.Core.Bills;
 
@@ -22,13 +21,21 @@ internal sealed record InboxBatch(List<InboxEmail> Emails, List<(Bill Bill, byte
 
 internal interface IInboxSource
 {
-    InboxBatch Generate(Guid user, DateOnly today, int batch);
+    InboxBatch Generate(Guid user, DateOnly today, int batch, int? count = null);
 }
 
 internal sealed class SimulatedInbox(InboxSettings settings) : IInboxSource
 {
-    public InboxBatch Generate(Guid user, DateOnly today, int batch)
+    public InboxBatch Generate(Guid user, DateOnly today, int batch, int? count = null)
     {
+        int total = count ?? settings.EmailCount;
+        if (total is < 1 or > 100)
+        {
+            throw new ArgumentOutOfRangeException(nameof(count));
+        }
+        int financial = settings.FinancialEmailCount == 0 ? 0 :
+            Math.Max(1, (int)Math.Round(total * (double)settings.FinancialEmailCount / settings.EmailCount));
+
         string Date(int days) => today.AddDays(-days).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
         var result = new InboxBatch([], []);
         InboxEmail Mail(string sender, string subject, string body, int days = 0)
@@ -69,7 +76,7 @@ internal sealed class SimulatedInbox(InboxSettings settings) : IInboxSource
         var reference = Random.Shared.NextInt64(100000000000, 999999999900);
         var cafe = Random.Shared.Next(240, 900) + 0.25m;
         var amount = cafe.ToString("F2", CultureInfo.InvariantCulture);
-        for (var i = 0; i < settings.FinancialEmailCount; i++)
+        for (var i = 0; i < financial; i++)
         {
             switch (i)
             {
@@ -77,15 +84,17 @@ internal sealed class SimulatedInbox(InboxSettings settings) : IInboxSource
                     Mail("Mango Leaf Cafe", "Payment receipt", $"Paid | Mango Leaf Cafe | {Date(0)} | ₹{amount} | {reference}\n+ Masala dosa | ₹{(cafe - 60).ToString("F2", CultureInfo.InvariantCulture)}\n+ Filter coffee | ₹60");
                     break;
                 case 1:
-                    var statement = Mail("River Bank", "Account statement", $"""
-                        {InboxText.Statement}
+                    var rows = $"""
+                        Date | Description | Type | INR | UTR
                         {Date(0)} | Mango Leaf Cafe | Debit | {amount} | {reference}
                         {Date(3)} | City Metro | Debit | 65.50 | {reference + 1}
                         {Date(5)} | Salary | Credit | 42000 | {reference + 4}
                         {Date(6)} | Own account | Transfer | 6000 | {reference + 5}
                         {Date(7)} | Shop | Refund | 145 | {reference + 6}
-                        """);
-                    Attach(statement, StatementDocument.Render(statement.Body), true);
+                        """;
+                    var statement = Mail("River Bank", "Account statement",
+                        $"Your account statement is attached. Purchases: 2 debits totalling ₹{(cafe + 65.50m).ToString("F2", CultureInfo.InvariantCulture)}.");
+                    Attach(statement, StatementDocument.Render(rows), true);
                     break;
                 case 2:
                     if (batch % 2 == 0)
@@ -113,11 +122,10 @@ internal sealed class SimulatedInbox(InboxSettings settings) : IInboxSource
                     var receipt = i == 4
                         ? Mail(shop, "आपकी रसीद", "भुगतान मिल गया है। आपकी रसीद संलग्न है।", i)
                         : Mail(shop, "ଆପଣଙ୍କ ରସିଦ", "ଦେୟ ମିଳିଛି। ଆପଣଙ୍କ ରସିଦ ସଂଲଗ୍ନ ଅଛି।", i);
-                    var photo = DemoDocuments.Handwritten(receipt.Received, shop);
-                    Attach(receipt, photo.Image);
+                    Attach(receipt, HandwrittenReceipt.Render(receipt.Received, shop));
                     break;
                 case 6:
-                    Mail("River Bank", "UPI payment confirmation", $"Paid | Mango Leaf Cafe | {Date(0)} | ₹{amount} | {reference}");
+                    Mail("River Bank", "UPI payment confirmation", $"Your payment of ₹{amount} to Mango Leaf Cafe on {Date(0)} was successful. UPI reference {reference}.");
                     break;
                 case 7:
                     Mail("ಶ್ರೀ ಅಂಗಡಿ", "ಖರೀದಿಯ ರಸೀದಿ", $"ಪಾವತಿ | ಶ್ರೀ ಅಂಗಡಿ | {Date(6)} | ₹೩೭೫.೫೦ | {reference + 7}\n+ ಅಕ್ಕಿ / Rice | ₹೩೧೫.೫೦\n+ ಹಾಲು / Milk | ₹೬೦", 6);
@@ -135,7 +143,7 @@ internal sealed class SimulatedInbox(InboxSettings settings) : IInboxSource
             }
         }
 
-        for (int i = 0; i < settings.EmailCount - settings.FinancialEmailCount; i++)
+        for (int i = 0; i < total - financial; i++)
         {
             var (sender, subject, body) = OtherMail(i);
             Mail(sender, subject, body, i % 30);

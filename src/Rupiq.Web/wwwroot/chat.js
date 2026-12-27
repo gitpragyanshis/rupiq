@@ -150,3 +150,12 @@ window.rupiqVoice = {
         await player.play().catch(() => {});
     }
 };
+
+window.rupiqSimulation = async (action, settings = {}) => {
+    const response = await fetch("/simulation/" + action, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Rupiq-Client": "Blazor" },
+        body: JSON.stringify(settings)
+    });
+    return response.status;
+};

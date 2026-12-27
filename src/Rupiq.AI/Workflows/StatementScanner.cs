@@ -1,4 +1,6 @@
 using System.Net.Http.Json;
+using System.Globalization;
+using Rupiq.Contracts;
 using System.Text.Json;
 
 namespace Rupiq.AI.Workflows;
@@ -44,13 +46,30 @@ public sealed class StatementScanner(HttpClient http)
             return null;
         }
         var result = (await http.GetFromJsonAsync<JsonElement>($"{path}/results", ct)).GetProperty("result");
-        var rows = new List<string> { InboxText.Statement };
+        var rows = new List<Purchase>();
         foreach (var row in result.GetProperty("rows").EnumerateArray())
         {
-            string Text(string name) => row.GetProperty(name).GetString() ?? throw new InvalidDataException();
-            var amount = row.GetProperty("amount").GetDecimal().ToString(System.Globalization.CultureInfo.InvariantCulture);
-            rows.Add(string.Join(" | ", Text("date"), Text("description"), Text("type"), amount, Text("utr")));
+            string Text(string name) => row.GetProperty(name).GetString()?.Trim() ?? throw new InvalidDataException();
+            var kind = Text("type");
+            if (kind is "Credit" or "Refund" or "Transfer")
+            {
+                continue;
+            }
+            var reference = InboxText.NormalizeDigits(Text("utr"));
+            if (kind != "Debit" || reference.Length != 12 || !reference.All(char.IsAsciiDigit) || reference.All(c => c == '0') ||
+                !DateOnly.TryParseExact(Text("date"), "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ||
+                !Inr.TryToPaise(row.GetProperty("amount").GetDecimal(), out var amount))
+            {
+                throw new InvalidDataException();
+            }
+            // Prism assigns the category after the complete statement passes reconciliation checks.
+            var expense = new CreateExpense(Text("description"), "Unknown", amount, date);
+            if (!expense.IsValid(today))
+            {
+                throw new InvalidDataException();
+            }
+            rows.Add(new(expense, reference));
         }
-        return InboxText.Extract(string.Join('\n', rows), today);
+        return rows;
     }
 }

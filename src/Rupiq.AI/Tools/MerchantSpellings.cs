@@ -20,9 +20,9 @@ internal static class MerchantSpellings
                 Tools = [AIFunctionFactory.Create((string names) => names, "spellings",
                 RupiqPrompts.SpellingsTool)]
             };
-            var result = await router.GetResponseAsync([
+            var result = await WorkflowTrace.Measure("tool.spellings", () => router.GetResponseAsync([
                 new(ChatRole.System, RupiqPrompts.Spellings),
-                new(ChatRole.User, merchant)], options, ct);
+                new(ChatRole.User, merchant)], options, ct));
             var call = result.Messages.Single().Contents.OfType<FunctionCallContent>().Single();
             return call.Arguments!["names"]!.ToString()!.Split('|', StringSplitOptions.TrimEntries)
                 .Where(x => x.Length is > 1 and <= 60).Take(30).ToArray();

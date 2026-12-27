@@ -247,6 +247,100 @@ namespace Rupiq.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Rupiq.Core.Coupon", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("CapMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cap_minor");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("category");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("statement_timestamp()");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasColumnName("created_by")
+                        .HasDefaultValueSql("coalesce(nullif(current_setting('rupiq.actor', true), ''), 'system')");
+
+                    b.Property<Guid>("EmailId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("email_id");
+
+                    b.Property<DateOnly>("Expires")
+                        .HasColumnType("date")
+                        .HasColumnName("expires");
+
+                    b.Property<string>("Merchant")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("merchant");
+
+                    b.Property<JsonElement?>("Metadata")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("metadata");
+
+                    b.Property<long>("MinimumMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("minimum_minor");
+
+                    b.Property<int>("Percent")
+                        .HasColumnType("integer")
+                        .HasColumnName("percent");
+
+                    b.Property<bool>("Redeemed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("redeemed");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("statement_timestamp()");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("updated_by")
+                        .HasDefaultValueSql("coalesce(nullif(current_setting('rupiq.actor', true), ''), 'system')");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_coupons");
+
+                    b.HasIndex("UserId", "EmailId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_coupons_user_id_email_id");
+
+                    b.HasIndex("UserId", "Merchant", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_coupons_user_id_merchant_code");
+
+                    b.ToTable("coupons", (string)null);
+                });
+
             modelBuilder.Entity("Rupiq.Core.Expense", b =>
                 {
                     b.Property<Guid>("Id")
@@ -588,6 +682,80 @@ namespace Rupiq.Infrastructure.Data.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("Rupiq.Core.Wish", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("statement_timestamp()");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasColumnName("created_by")
+                        .HasDefaultValueSql("coalesce(nullif(current_setting('rupiq.actor', true), ''), 'system')");
+
+                    b.Property<string>("Listings")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("listings");
+
+                    b.Property<JsonElement?>("Metadata")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("metadata");
+
+                    b.Property<string>("Product")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("product");
+
+                    b.Property<string>("ProductKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("product_key");
+
+                    b.Property<long>("TargetMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("target_minor");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("statement_timestamp()");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("updated_by")
+                        .HasDefaultValueSql("coalesce(nullif(current_setting('rupiq.actor', true), ''), 'system')");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_wishes");
+
+                    b.HasIndex("UserId", "ProductKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_wishes_user_id_product_key");
+
+                    b.ToTable("wishes", (string)null);
+                });
+
             modelBuilder.Entity("Rupiq.Core.Bill", b =>
                 {
                     b.HasOne("Rupiq.Core.User", null)
@@ -596,6 +764,17 @@ namespace Rupiq.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_bills_users_user_id");
+                });
+
+            modelBuilder.Entity("Rupiq.Core.Coupon", b =>
+                {
+                    b.HasOne("Rupiq.Core.InboxEmail", null)
+                        .WithOne()
+                        .HasForeignKey("Rupiq.Core.Coupon", "UserId", "EmailId")
+                        .HasPrincipalKey("Rupiq.Core.InboxEmail", "UserId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_coupons_inbox_emails_user_id_email_id");
                 });
 
             modelBuilder.Entity("Rupiq.Core.Expense", b =>
@@ -652,6 +831,16 @@ namespace Rupiq.Infrastructure.Data.Migrations
                         .HasForeignKey("UserId", "ExpenseId")
                         .HasPrincipalKey("UserId", "Id")
                         .HasConstraintName("fk_transaction_sources_expenses_user_id_expense_id");
+                });
+
+            modelBuilder.Entity("Rupiq.Core.Wish", b =>
+                {
+                    b.HasOne("Rupiq.Core.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_wishes_users_user_id");
                 });
 #pragma warning restore 612, 618
         }

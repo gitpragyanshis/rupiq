@@ -11,43 +11,19 @@ using Rupiq.Infrastructure.Storage;
 internal sealed class EmailProcessor(IDbContextFactory<RupiqDbContext> factory, InboxClassifier classifier,
     IBillIngestionWorkflow scanner, StatementScanner statements, ReceiptStore store) : IEmailProcessor
 {
-    // A model conflict, attachment or malformed message must never be auto-booked.
     internal static Purchase? ValidateReceipt(InboxEmail mail, InboxDecision decision, DateOnly today)
     {
-        if (mail.BillId.HasValue || decision.Kind is not ("Review" or "Bill") ||
-            InboxText.Identify(mail.Body) != "Bill" || mail.Body.Split('\n').Skip(1).Any(line => !line.StartsWith("+ ", StringComparison.Ordinal)))
-        {
-            return null;
-        }
         try
         {
-            var purchase = InboxText.Extract(mail.Body, today).Single();
-            var merchant = purchase.Expense.Merchant;
-            if (!merchant.EnumerateRunes().Any(System.Text.Rune.IsLetter) ||
-                purchase.Reference.All(c => c == '0') || purchase.Expense.SpentOn > mail.Received)
-            {
-                return null;
-            }
-            var category = decision.Category ?? InboxText.KnownCategory(merchant);
-            if (category is null)
-            {
-                return null;
-            }
-            return purchase with
-            {
-                Expense = purchase.Expense with
-                {
-                    Category = category
-                }
-            };
+            return InboxExtraction.Receipt(mail, decision, today);
         }
-        catch (InvalidDataException)
+        catch (Exception ex) when (ex is InvalidDataException or KeyNotFoundException or FormatException)
         {
             return null;
         }
     }
 
-    internal static void RecordDecision(InboxEmail mail, InboxDecision decision, bool fallback)
+    internal static void RecordDecision(InboxEmail mail, InboxDecision decision)
     {
         var metadata = mail.Metadata?.Deserialize<JsonObject>() ?? new JsonObject();
         metadata["classification"] = JsonSerializer.SerializeToNode(new
@@ -58,9 +34,21 @@ internal sealed class EmailProcessor(IDbContextFactory<RupiqDbContext> factory, 
             category = decision.SpendChoice,
             categoryConfidence = decision.SpendConfidence,
             categoryThreshold = decision.CategoryThreshold,
-            localFallback = fallback
+            selectedFields = decision.Fields.Keys.Order().ToArray()
         });
         mail.Metadata = JsonSerializer.SerializeToElement(metadata);
+    }
+
+    // Check the bank's summary independently. Never fill missing rows from email text.
+    internal static void ValidateStatement(InboxEmail mail, List<Purchase> rows)
+    {
+        var total = rows.Sum(row => row.Expense.AmountMinor);
+        var summary = FormattableString.Invariant($"{rows.Count} debits totalling ₹{total / 100m:F2}.");
+        if (!mail.Body.EndsWith(" " + summary, StringComparison.Ordinal) || rows.Any(row => row.Expense.SpentOn > mail.Received) ||
+            rows.Select(row => row.Reference).Distinct().Count() != rows.Count)
+        {
+            throw new InvalidDataException();
+        }
     }
 
     public async Task Process(Guid emailId, CancellationToken ct)
@@ -72,116 +60,128 @@ internal sealed class EmailProcessor(IDbContextFactory<RupiqDbContext> factory, 
         {
             return;
         }
-        var layout = InboxText.Identify(mail.Body);
-        if (mail.BillId.HasValue && layout != "Statement")
-        {
-            layout = "Bill";
-        }
         var today = DateOnly.FromDateTime(DateTime.Today);
-        var classification = layout;
-        bool fallback = false;
+        var attachment = mail.BillId == null ? null :
+            await db.Bills.SingleAsync(b => b.UserId == mail.UserId && b.Id == mail.BillId, ct);
+        var classification = "Review";
+        Coupon? coupon = null;
         List<Purchase> purchases = [];
         try
         {
-            if (classifier.Enabled && mail.Status == "Queued")
+            if (!classifier.Enabled)
             {
-                var decision = await classifier.Classify(mail.Subject, mail.Body, ct);
+                mail.Note = "Sarvam is unavailable. Configure the API key and retry.";
+            }
+            else if (mail.Status == "Reading")
+            {
+                classification = "Statement";
+            }
+            else
+            {
+                var decision = await classifier.Classify(mail.Subject, mail.Body, ct, mail.Sender, attachment?.FileName);
+                RecordDecision(mail, decision);
                 classification = decision.Kind;
-                if (layout == "Bill" && mail.BillId is null && classification is "Bill" or "Review")
+                if (attachment != null && classification != (attachment.ContentType == "application/pdf" ? "Statement" : "Bill"))
                 {
-                    var purchase = ValidateReceipt(mail, decision, today);
-                    if (purchase is not null)
-                    {
-                        purchases.Add(purchase);
-                        classification = "Bill";
-                        fallback = decision.Kind == "Review" || decision.Category is null;
-                    }
-                    else
-                    {
-                        classification = "Review";
-                        mail.Note = "Check the merchant, date, amount, payment reference and category before importing.";
-                    }
+                    classification = "Review";
                 }
-                RecordDecision(mail, decision, fallback);
-            }
-            if (classification == layout && layout == "Statement")
-            {
-                purchases = InboxText.Extract(mail.Body, today);
-                if (scanner.IsConfigured && mail.Status != "Approved")
+                if (classification == "Coupon")
                 {
-                    var pdf = await db.Bills.SingleAsync(b => b.UserId == mail.UserId && b.Id == mail.BillId, ct);
-                    if (mail.Attempts++ >= 60)
-                    {
-                        throw new TimeoutException();
-                    }
-                    if (pdf.JobId is null)
-                    {
-                        pdf.JobId = await statements.Start(await store.ReadAsync(pdf, ct), ct);
-                        mail.Status = "Reading";
-                        await db.SaveChangesAsync(ct);
-                        return;
-                    }
-                    var extracted = await statements.Poll(pdf.JobId, today, ct);
-                    if (extracted is null)
-                    {
-                        await db.SaveChangesAsync(ct);
-                        return;
-                    }
-                    // This synthetic statement has a text copy. Never book mismatched OCR output.
-                    if (!extracted.SequenceEqual(purchases))
-                    {
-                        throw new InvalidDataException();
-                    }
-                    purchases = extracted;
+                    coupon = InboxExtraction.Promotion(mail, decision);
+                }
+                else if (classification == "Bill" && attachment == null)
+                {
+                    purchases.Add(ValidateReceipt(mail, decision, today) ?? throw new InvalidDataException());
                 }
             }
-            else if (classification == layout && layout == "Bill" && mail.BillId is null && purchases.Count == 0)
+            if (classification == "Statement")
             {
-                purchases = InboxText.Extract(mail.Body, today);
+                if (attachment?.ContentType != "application/pdf" || !scanner.IsConfigured || mail.Attempts++ >= 60)
+                {
+                    throw new InvalidDataException();
+                }
+                if (mail.Status != "Reading")
+                {
+                    attachment.JobId = await statements.Start(await store.ReadAsync(attachment, ct), ct);
+                    mail.Status = "Reading";
+                    await db.SaveChangesAsync(ct);
+                    return;
+                }
+                var extracted = await statements.Poll(attachment.JobId ?? throw new InvalidDataException(), today, ct);
+                if (extracted == null)
+                {
+                    await db.SaveChangesAsync(ct);
+                    return;
+                }
+                ValidateStatement(mail, extracted);
+                foreach (var purchase in extracted)
+                {
+                    var category = await scanner.CategorizeAsync(purchase.Expense.Merchant, "Bank statement debit", ct);
+                    purchases.Add(purchase with
+                    {
+                        Expense = purchase.Expense with
+                        {
+                            Category = category ?? throw new InvalidDataException()
+                        }
+                    });
+                }
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             classification = "Review";
-            mail.Note = "Classification unavailable or uncertain. Check the sample before importing.";
+            mail.Note = "Sarvam could not verify all required fields. Check the original message or retry.";
         }
 
         await using var tx = await db.Database.BeginTransactionAsync(CancellationToken.None);
-        var ledger = new Ledger(true) { GuestId = mail.UserId };
+        var ledger = new Ledger { GuestId = mail.UserId };
         await ledger.PrepareWriteAsync(db, CancellationToken.None);
         if (!await db.Users.AnyAsync(u => u.Id == mail.UserId && u.GuestExpiresAt > DateTimeOffset.UtcNow))
         {
             return;
         }
         mail.Status = "Review";
-        if (classification != layout)
+        if (classification == "Review")
         {
-            mail.Note ??= "Uncertain email type. Check the content before continuing.";
+            mail.Note ??= "Uncertain email type or attachment. Check the original message.";
+        }
+        else if (classification == "Coupon" && coupon != null)
+        {
+            if (await db.Coupons.AnyAsync(c => c.UserId == mail.UserId && c.Merchant == coupon.Merchant && c.Code == coupon.Code, CancellationToken.None))
+            {
+                mail.Status = "Skipped";
+                mail.Note = "This merchant’s code is already saved.";
+            }
+            else
+            {
+                db.Coupons.Add(coupon);
+                mail.Status = "Coupon";
+                mail.Note = "Offer extracted and saved to Savings. No expense recorded.";
+            }
         }
         else if (classification == "Skip")
         {
             mail.Status = "Skipped";
             mail.Note = "No paid receipt or statement found.";
         }
-        else if (layout == "Bill" && mail.BillId is Guid id)
+        else if (classification == "Bill" && attachment != null)
         {
-            var bill = await db.Bills.SingleAsync(b => b.Id == id && b.UserId == mail.UserId);
+            var bill = attachment;
             bill.Stage = scanner.IsConfigured ? BillStage.Uploaded : BillStage.AwaitingConfirmation;
             mail.Status = "Scanning";
             mail.Note = scanner.IsConfigured ? "Reading receipt…" : "Scanning is off. Open the receipt to enter details.";
         }
         else
         {
-            if (layout == "Statement")
+            if (classification == "Statement")
             {
-                var statement = await db.Bills.SingleAsync(b => b.UserId == mail.UserId && b.Id == mail.BillId);
-                statement.Stage = BillStage.Completed;
+                attachment!.Stage = BillStage.Completed;
             }
             mail.Status = "Extracted";
-            mail.Note = layout == "Statement" ? "Only purchases count. Credits, transfers and refunds are excluded." : fallback ? "Receipt details verified locally." : "Paid receipt";
+            mail.Note = classification == "Statement" ? "Only purchases count. Credits, transfers and refunds are excluded." : "Paid receipt extracted by Prism.";
             foreach (var purchase in purchases)
             {
-                var source = Reconciliation.Observe(ledger.Id, purchase.Expense, layout);
+                var source = Reconciliation.Observe(ledger.Id, purchase.Expense, classification);
                 source.EmailId = mail.Id;
                 source.Metadata = Rupiq.Contracts.ReceiptLine.Store(null, purchase.Items, source.AmountMinor);
                 source.Reference = purchase.Reference;
@@ -197,33 +197,5 @@ internal sealed class EmailProcessor(IDbContextFactory<RupiqDbContext> factory, 
         }
         await db.SaveChangesAsync();
         await tx.CommitAsync();
-    }
-}
-
-internal sealed class InboxWorker(IDbContextFactory<RupiqDbContext> factory, IGrainFactory grains,
-    ILogger<InboxWorker> log) : BackgroundService
-{
-    protected override async Task ExecuteAsync(CancellationToken stop)
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
-        while (await timer.WaitForNextTickAsync(stop))
-        {
-            try
-            {
-                await using var db = await factory.CreateDbContextAsync(stop);
-                var ids = await db.InboxEmails.Where(m => (m.Status == "Queued" || m.Status == "Approved" || m.Status == "Reading") &&
-                    db.Users.Any(u => u.Id == m.UserId && u.GuestExpiresAt > DateTimeOffset.UtcNow))
-                    .OrderBy(m => m.CreatedAt).Take(8).Select(m => m.Id).ToArrayAsync(stop);
-                await Parallel.ForEachAsync(ids, new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = stop },
-                    async (id, ct) =>
-                    {
-                        await grains.GetGrain<IEmailProcessingGrain>(id).ProcessAsync().WaitAsync(ct);
-                    });
-            }
-            catch (Exception ex) when (!stop.IsCancellationRequested)
-            {
-                log.LogWarning("Inbox processing interrupted by {Error}", ex.GetType().Name);
-            }
-        }
     }
 }

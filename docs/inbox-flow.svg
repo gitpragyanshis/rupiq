@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1280" viewBox="0 0 1280 1280">
+<title>Rupiq inbox processing and reconciliation</title>
+<rect x="0" y="0" width="1280" height="1280" rx="0" fill="#F6F8FC" stroke="#F6F8FC" stroke-width="1.5"/>
+<rect x="44" y="36" width="40" height="40" rx="11" fill="#5841C6" stroke="#5841C6" stroke-width="1.5"/>
+<text x="64" y="65" font-size="26" font-weight="bold" font-family="Arial" fill="#ffffff" text-anchor="middle">₹</text>
+<text x="98" y="64" font-size="25" font-weight="bold" font-family="Arial" fill="#19243C" text-anchor="start">Rupiq</text>
+<text x="1236" y="61" font-size="15" font-weight="bold" font-family="Arial" fill="#485976" text-anchor="end">ENGINEERING   /   SAMPLE WORKSPACE</text>
+<text x="44" y="131" font-size="45" font-weight="bold" font-family="Arial" fill="#19243C" text-anchor="start">From inbox to expense</text>
+<text x="44" y="166" font-size="22" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">The simulator creates messages and files. Sarvam reads them. Rupiq checks what gets saved.</text>
+<rect x="44" y="202" width="311" height="143" rx="15" fill="#FFFFFF" stroke="#D5DDED" stroke-width="1.5"/>
+<text x="65" y="231" font-size="15" font-weight="bold" font-family="Arial" fill="#2358AA" text-anchor="start">01   /   DASHBOARD</text>
+<text x="65" y="264" font-size="23" font-weight="bold" font-family="Arial" fill="#19243C" text-anchor="start">Simulate emails</text>
+<text x="65" y="294" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Choose a batch size or</text>
+<text x="65" y="320" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">send a wishlist offer.</text>
+<rect x="396" y="202" width="376" height="143" rx="15" fill="#FFFFFF" stroke="#D5DDED" stroke-width="1.5"/>
+<text x="417" y="231" font-size="15" font-weight="bold" font-family="Arial" fill="#2358AA" text-anchor="start">02   /   POSTGRESQL</text>
+<text x="417" y="264" font-size="23" font-weight="bold" font-family="Arial" fill="#19243C" text-anchor="start">Queue each message</text>
+<text x="417" y="294" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Email status starts as Queued.</text>
+<text x="417" y="320" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Files go to blob storage.</text>
+<rect x="813" y="202" width="423" height="143" rx="15" fill="#FFFFFF" stroke="#D5DDED" stroke-width="1.5"/>
+<text x="834" y="231" font-size="15" font-weight="bold" font-family="Arial" fill="#2358AA" text-anchor="start">03   /   INBOX WORKER</text>
+<text x="834" y="264" font-size="23" font-weight="bold" font-family="Arial" fill="#19243C" text-anchor="start">Poll every 2 seconds</text>
+<text x="834" y="294" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Up to 8 oldest eligible emails per poll.</text>
+<text x="834" y="320" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">2 at a time, one Orleans grain per ID.</text>
+<path d="M355 274H388" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path fill="#8190A9" d="M394 274l-10 -7v14z"/>
+<path d="M772 274H805" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path fill="#8190A9" d="M811 274l-10 -7v14z"/>
+<path d="M1024 345V368H640" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path d="M640 368V384" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path fill="#8190A9" d="M640 390l-7 -10h14z"/>
+<rect x="44" y="393" width="248" height="139" rx="15" fill="#FFFFFF" stroke="#D5DDED" stroke-width="1.5"/>
+<text x="65" y="422" font-size="15" font-weight="bold" font-family="Arial" fill="#485976" text-anchor="start">UNRELATED</text>
+<text x="65" y="455" font-size="23" font-weight="bold" font-family="Arial" fill="#19243C" text-anchor="start">Skipped</text>
+<text x="65" y="485" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Newsletters, OTPs</text>
+<text x="65" y="511" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">and unpaid notices.</text>
+<rect x="340" y="393" width="600" height="139" rx="17" fill="#5841C6" stroke="#5841C6" stroke-width="1.5"/>
+<text x="640" y="432" font-size="17" font-weight="bold" font-family="Arial" fill="#E6E1FF" text-anchor="middle">04   /   SARVAM PRISM</text>
+<text x="640" y="471" font-size="29" font-weight="bold" font-family="Arial" fill="#FFFFFF" text-anchor="middle">Classify the email and select fields</text>
+<text x="640" y="506" font-size="19" font-weight="normal" font-family="Arial" fill="#F4EFFF" text-anchor="middle">Read the subject, body and attachment name.</text>
+<rect x="988" y="393" width="248" height="139" rx="15" fill="#FFF5E7" stroke="#F1D5AA" stroke-width="1.5"/>
+<text x="1009" y="422" font-size="15" font-weight="bold" font-family="Arial" fill="#934D0A" text-anchor="start">UNCERTAIN OR FAILED</text>
+<text x="1009" y="455" font-size="23" font-weight="bold" font-family="Arial" fill="#19243C" text-anchor="start">Needs review</text>
+<text x="1009" y="485" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Retry scan queues it</text>
+<text x="1009" y="511" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">again as Approved.</text>
+<path d="M340 464H300" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path fill="#8190A9" d="M294 464l10 -7v14z"/>
+<path d="M940 464H980" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path fill="#8190A9" d="M986 464l-10 -7v14z"/>
+<path d="M640 532V563M184 563H1096" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path d="M184 563V585" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path fill="#8190A9" d="M184 591l-7 -10h14z"/>
+<path d="M488 563V585" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path fill="#8190A9" d="M488 591l-7 -10h14z"/>
+<path d="M792 563V585" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path fill="#8190A9" d="M792 591l-7 -10h14z"/>
+<path d="M1096 563V585" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path fill="#8190A9" d="M1096 591l-7 -10h14z"/>
+<rect x="44" y="593" width="280" height="202" rx="15" fill="#FFFFFF" stroke="#D5DDED" stroke-width="1.5"/>
+<text x="65" y="622" font-size="15" font-weight="bold" font-family="Arial" fill="#5841C6" text-anchor="start">TEXT RECEIPT</text>
+<text x="65" y="655" font-size="23" font-weight="bold" font-family="Arial" fill="#19243C" text-anchor="start">Validate payment</text>
+<text x="65" y="685" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Check merchant, date,</text>
+<text x="65" y="711" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">reference and amount.</text>
+<text x="65" y="737" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Item totals must match</text>
+<text x="65" y="763" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">the payment.</text>
+<rect x="348" y="593" width="280" height="202" rx="15" fill="#FFFFFF" stroke="#D5DDED" stroke-width="1.5"/>
+<text x="369" y="622" font-size="15" font-weight="bold" font-family="Arial" fill="#5841C6" text-anchor="start">STATEMENT PDF</text>
+<text x="369" y="655" font-size="23" font-weight="bold" font-family="Arial" fill="#19243C" text-anchor="start">Document AI</text>
+<text x="369" y="685" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Save job ID. Set status</text>
+<text x="369" y="711" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">to Reading and poll later.</text>
+<text x="369" y="737" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Check debit count and</text>
+<text x="369" y="763" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">total. Exclude credits.</text>
+<rect x="652" y="593" width="280" height="202" rx="15" fill="#FFFFFF" stroke="#D5DDED" stroke-width="1.5"/>
+<text x="673" y="622" font-size="15" font-weight="bold" font-family="Arial" fill="#5841C6" text-anchor="start">RECEIPT IMAGE</text>
+<text x="673" y="655" font-size="23" font-weight="bold" font-family="Arial" fill="#19243C" text-anchor="start">Bill worker</text>
+<text x="673" y="685" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Poll every 3 seconds.</text>
+<text x="673" y="711" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Up to 8 bills, 2 at a time.</text>
+<text x="673" y="737" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Document AI reads it.</text>
+<text x="673" y="763" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">User confirms in Inbox.</text>
+<rect x="956" y="593" width="280" height="202" rx="15" fill="#FFFFFF" stroke="#D5DDED" stroke-width="1.5"/>
+<text x="977" y="622" font-size="15" font-weight="bold" font-family="Arial" fill="#076C60" text-anchor="start">COUPON EMAIL</text>
+<text x="977" y="655" font-size="23" font-weight="bold" font-family="Arial" fill="#19243C" text-anchor="start">Validate offer</text>
+<text x="977" y="685" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Check merchant, code,</text>
+<text x="977" y="711" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">discount, minimum, cap</text>
+<text x="977" y="737" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">and expiry against the</text>
+<text x="977" y="763" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">original email.</text>
+<path d="M184 795V825H792V795" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path d="M488 795V845" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path fill="#8190A9" d="M488 851l-7 -10h14z"/>
+<rect x="44" y="853" width="888" height="147" rx="16" fill="#19243C" stroke="#19243C" stroke-width="1.5"/>
+<text x="70" y="889" font-size="16" font-weight="bold" font-family="Arial" fill="#C5CDFF" text-anchor="start">05   /   DETERMINISTIC RECONCILIATION</text>
+<text x="70" y="928" font-size="28" font-weight="bold" font-family="Arial" fill="#FFFFFF" text-anchor="start">Check existing expenses in this workspace</text>
+<text x="70" y="966" font-size="18" font-weight="normal" font-family="Arial" fill="#E0E8F5" text-anchor="start">Rupiq locks writes per workspace and compares the reference, merchant, date and amount.</text>
+<path d="M1096 795V845" fill="none" stroke="#076C60" stroke-width="2.7" stroke-linejoin="round"/>
+<path fill="#076C60" d="M1096 851l-7 -10h14z"/>
+<rect x="956" y="853" width="280" height="147" rx="15" fill="#E3F6F1" stroke="#ACDED1" stroke-width="1.5"/>
+<text x="977" y="882" font-size="15" font-weight="bold" font-family="Arial" fill="#076C60" text-anchor="start">SAVINGS</text>
+<text x="977" y="915" font-size="23" font-weight="bold" font-family="Arial" fill="#19243C" text-anchor="start">Save coupon</text>
+<text x="977" y="945" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Match to wishlist items.</text>
+<text x="977" y="971" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">No expense is created.</text>
+<path d="M488 1000V1025M184 1025H792" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path d="M184 1025V1044" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path fill="#8190A9" d="M184 1050l-7 -10h14z"/>
+<path d="M488 1025V1044" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path fill="#8190A9" d="M488 1050l-7 -10h14z"/>
+<path d="M792 1025V1044" fill="none" stroke="#8190A9" stroke-width="2.7" stroke-linejoin="round"/>
+<path fill="#8190A9" d="M792 1050l-7 -10h14z"/>
+<rect x="44" y="1052" width="280" height="147" rx="15" fill="#E3F6F1" stroke="#ACDED1" stroke-width="1.5"/>
+<text x="65" y="1081" font-size="15" font-weight="bold" font-family="Arial" fill="#076C60" text-anchor="start">NO MATCH</text>
+<text x="65" y="1114" font-size="23" font-weight="bold" font-family="Arial" fill="#19243C" text-anchor="start">Save new expense</text>
+<text x="65" y="1144" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Count it once in the</text>
+<text x="65" y="1170" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">spending dashboard.</text>
+<rect x="348" y="1052" width="280" height="147" rx="15" fill="#E3F6F1" stroke="#ACDED1" stroke-width="1.5"/>
+<text x="369" y="1081" font-size="15" font-weight="bold" font-family="Arial" fill="#076C60" text-anchor="start">UNIQUE EXACT MATCH</text>
+<text x="369" y="1114" font-size="23" font-weight="bold" font-family="Arial" fill="#19243C" text-anchor="start">Link to expense</text>
+<text x="369" y="1144" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Keep the source without</text>
+<text x="369" y="1170" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">adding to the total.</text>
+<rect x="652" y="1052" width="280" height="147" rx="15" fill="#FFF5E7" stroke="#F1D5AA" stroke-width="1.5"/>
+<text x="673" y="1081" font-size="15" font-weight="bold" font-family="Arial" fill="#934D0A" text-anchor="start">POSSIBLE MATCH</text>
+<text x="673" y="1114" font-size="23" font-weight="bold" font-family="Arial" fill="#19243C" text-anchor="start">Ask the user</text>
+<text x="673" y="1144" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Link it or confirm a</text>
+<text x="673" y="1170" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">separate purchase.</text>
+<rect x="956" y="1052" width="280" height="147" rx="15" fill="#EBEFF8" stroke="#EBEFF8" stroke-width="1.5"/>
+<text x="977" y="1082" font-size="15" font-weight="bold" font-family="Arial" fill="#2358AA" text-anchor="start">EXAMPLE</text>
+<text x="977" y="1110" font-size="17" font-weight="normal" font-family="Arial" fill="#19243C" text-anchor="start">Café receipt, UPI email</text>
+<text x="977" y="1133" font-size="17" font-weight="normal" font-family="Arial" fill="#19243C" text-anchor="start">and bank debit share</text>
+<text x="977" y="1156" font-size="17" font-weight="normal" font-family="Arial" fill="#19243C" text-anchor="start">one payment reference.</text>
+<text x="977" y="1179" font-size="17" font-weight="bold" font-family="Arial" fill="#19243C" text-anchor="start">One expense, 3 sources.</text>
+<text x="44" y="1248" font-size="18" font-weight="normal" font-family="Arial" fill="#485976" text-anchor="start">Polling intervals are per worker. Actual completion time depends on batch size, scan latency and review.</text>
+</svg>

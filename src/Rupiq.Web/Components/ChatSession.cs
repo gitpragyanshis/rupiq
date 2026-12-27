@@ -8,6 +8,10 @@ public sealed class ChatSession
     public sealed class Thread
     {
         public Guid Id { get; } = Guid.NewGuid();
+        public ShoppingPrompt? FollowUp
+        {
+            get; set;
+        }
         public List<ChatTurn> Turns { get; } = [];
         public string WaitingLanguage { get; set; } = "auto";
         public string WaitingQuestion { get; set; } = "";
@@ -22,7 +26,7 @@ public sealed class ChatSession
     public List<Thread> Threads { get; } = [];
     public Thread Active { get; set; } = new();
 
-    public void Record(string question, string answer, string language = "en-IN")
+    public void Record(string question, string answer, string language = "en-IN", bool smartBuy = false, Guid? searchId = null)
     {
         if (!Threads.Contains(Active))
         {
@@ -34,7 +38,8 @@ public sealed class ChatSession
             Threads.RemoveAt(Threads.Count - 1);
         }
 
-        Active.Turns.Add(new(question, answer, language));
+        Active.FollowUp = null;
+        Active.Turns.Add(new(question, answer, language, smartBuy, searchId));
         if (Active.Turns.Count > 50)
         {
             Active.Turns.RemoveAt(0);

@@ -1,7 +1,6 @@
 using Rupiq.Contracts;
 using Azure.Storage.Blobs;
 using Rupiq.AI.Workflows;
-using Rupiq.Contracts.Bills;
 using Rupiq.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -22,18 +21,15 @@ builder.Host.UseOrleans(silo => silo
 builder.Services.AddDbContextFactory<RupiqDbContext>(options =>
     options.UseNpgsql(connection, pg => pg.UseVector()));
 
-var demo = builder.Configuration.GetValue<bool>("SeedSampleData");
+builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<ConversationStore>();
-builder.Services.AddScoped(_ => new Ledger(demo));
-if (demo)
-{
-    builder.Services.AddHostedService<GuestCleanup>();
-    var inbox = builder.Configuration.GetSection("Demo:Inbox").Get<InboxSettings>() ?? new InboxSettings();
-    inbox.Validate();
-    builder.Services.AddSingleton(inbox);
-    builder.Services.AddSingleton<IInboxSource, SimulatedInbox>();
-    builder.Services.AddHostedService<InboxWorker>();
-}
+builder.Services.AddScoped<Ledger>();
+builder.Services.AddHostedService<GuestCleanup>();
+var inbox = builder.Configuration.GetSection("Demo:Inbox").Get<InboxSettings>() ?? new InboxSettings();
+inbox.Validate();
+builder.Services.AddSingleton(inbox);
+builder.Services.AddSingleton<IInboxSource, SimulatedInbox>();
+builder.Services.AddHostedService<InboxWorker>();
 builder.Services.AddSingleton(_ => new BlobServiceClient(builder.Configuration.GetConnectionString("bills"),
     new BlobClientOptions(BlobClientOptions.ServiceVersion.V2023_11_03)));
 builder.Services.AddSingleton<ReceiptStore>();
@@ -62,6 +58,9 @@ sarvam.AddTypedClient<InboxClassifier>();
 sarvam.AddTypedClient<StatementScanner>();
 builder.Services.AddTransient<Rupiq.Grains.Bills.IEmailProcessor, EmailProcessor>();
 sarvam.AddTypedClient<SpendingChat>();
+sarvam.AddTypedClient<ConversationPlanner>();
+builder.Services.AddScoped<ConversationFlow>();
+sarvam.AddTypedClient<ShoppingIntentResolver>();
 sarvam.AddTypedClient<LanguageService>();
 sarvam.AddTypedClient<IBillIngestionWorkflow, SarvamBills>();
 if (builder.Configuration.GetValue<bool>("Sarvam:EnableClefPreScan"))
@@ -73,63 +72,53 @@ else
     builder.Services.AddSingleton<IReceiptScreening, DirectScan>();
 }
 
+builder.Services.AddHttpClient<DealFinder>(client =>
+{
+    client.BaseAddress = new Uri("https://chat.sarvamclaw.sarvam.ai/");
+    if (builder.Configuration["Sarvam:ApiKey"]?.Trim() is { Length: > 0 } key)
+    {
+        client.DefaultRequestHeaders.Authorization = new("Bearer", key);
+    }
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+
 builder.Services.AddHostedService<BillWorker>();
 
 var app = builder.Build();
 app.MapHealthChecks("/health");
 app.MapExpenses();
 app.MapBills();
-if (demo)
+app.UseGuests();
+app.MapInbox();
+app.MapCoupons();
+app.MapWishlist();
+app.MapPost("/api/demo/history", async Task<IResult> (HistoryRequest request, Ledger ledger, RupiqDbContext db, CancellationToken ct) =>
 {
-    app.UseGuests();
-    app.MapInbox();
-    app.MapGet("/api/demo/documents", (HttpContext context, IBillIngestionWorkflow scanner) =>
+    if (!request.IsValid())
     {
-        context.Response.Headers.CacheControl = "no-store";
-        return new DemoBatch(scanner.IsConfigured, DemoDocuments.Create(DateOnly.FromDateTime(DateTime.Today)));
-    });
-    app.MapPost("/api/demo/history", async Task<IResult> (HistoryRequest request, Ledger ledger, RupiqDbContext db, CancellationToken ct) =>
-    {
-        if (!request.IsValid())
-        {
-            return Results.BadRequest();
-        }
-        await ReplaceHistory(ledger, db, request, ct);
-        return Results.NoContent();
-    });
-    app.MapDelete("/api/demo/history", async (Ledger ledger, RupiqDbContext db, CancellationToken ct) =>
-    {
-        await ReplaceHistory(ledger, db, null, ct);
-        return Results.NoContent();
-    });
-
-    static async Task ReplaceHistory(Ledger ledger, RupiqDbContext db, HistoryRequest? request, CancellationToken ct)
-    {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await Ledger.LockAsync(db, ledger.Id, ct);
-        await db.SetAuditActorAsync("history-generator", ct);
-        await db.Expenses.Where(e => e.UserId == ledger.Id && e.CreatedBy == "history-generator" &&
-            e.BillId == null && !db.TransactionSources.Any(s => s.ExpenseId == e.Id)).ExecuteDeleteAsync(ct);
-        if (request != null)
-        {
-            db.Expenses.AddRange(SampleHistory.Generate(ledger.Id, DateOnly.FromDateTime(DateTime.Today), request));
-            await db.SaveChangesAsync(ct);
-        }
-        await tx.CommitAsync(ct);
+        return Results.BadRequest();
     }
-}
-
-if (!demo)
+    await ReplaceHistory(ledger, db, request, ct);
+    return Results.NoContent();
+});
+app.MapDelete("/api/demo/history", async (Ledger ledger, RupiqDbContext db, CancellationToken ct) =>
 {
-    app.Use(async (context, next) =>
+    await ReplaceHistory(ledger, db, null, ct);
+    return Results.NoContent();
+});
+
+static async Task ReplaceHistory(Ledger ledger, RupiqDbContext db, HistoryRequest? request, CancellationToken ct)
+{
+    await using var tx = await db.Database.BeginTransactionAsync(ct);
+    await Ledger.LockAsync(db, ledger.Id, ct);
+    await db.SetAuditActorAsync("history-generator", ct);
+    await db.Expenses.Where(e => e.UserId == ledger.Id && e.CreatedBy == "history-generator" &&
+        e.BillId == null && !db.TransactionSources.Any(s => s.ExpenseId == e.Id)).ExecuteDeleteAsync(ct);
+    if (request != null)
     {
-        if (context.Request.Headers.ContainsKey("X-Rupiq-Guest"))
-        {
-            context.Response.StatusCode = 403;
-            return;
-        }
-        await next();
-    });
+        db.Expenses.AddRange(SampleHistory.Generate(ledger.Id, DateOnly.FromDateTime(DateTime.Today), request));
+        await db.SaveChangesAsync(ct);
+    }
+    await tx.CommitAsync(ct);
 }
 
 app.UseWebSockets();

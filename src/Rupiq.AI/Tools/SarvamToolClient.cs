@@ -4,8 +4,8 @@ using Microsoft.Extensions.AI;
 
 namespace Rupiq.AI.Workflows;
 
-// Sarvam's V2 endpoint selects one function. The model never writes the financial result.
-internal sealed class SarvamToolClient(HttpClient http, string toolModel) : IChatClient
+// Only the conversation planner can request a batch. No model call writes a financial result.
+internal sealed class SarvamToolClient(HttpClient http, string toolModel, bool allowReadBatch = false) : IChatClient
 {
     public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
         CancellationToken cancellationToken = default)
@@ -26,6 +26,7 @@ internal sealed class SarvamToolClient(HttpClient http, string toolModel) : ICha
                 }
             }),
             tool_choice = "required",
+            temperature = 0,
             max_tokens = 2048
         };
         using var response = await http.PostAsJsonAsync("v2/chat/completions", payload, cancellationToken);
@@ -37,12 +38,30 @@ internal sealed class SarvamToolClient(HttpClient http, string toolModel) : ICha
         }
 
         var message = choices[0].GetProperty("message");
-        if (!message.TryGetProperty("tool_calls", out var calls) || calls.ValueKind != JsonValueKind.Array || calls.GetArrayLength() != 1)
+        if (!message.TryGetProperty("tool_calls", out var calls) || calls.ValueKind != JsonValueKind.Array || calls.GetArrayLength() < 1 || calls.GetArrayLength() > (allowReadBatch ? 5 : 1))
         {
             throw new InvalidDataException();
         }
 
-        var call = calls[0];
+        var content = calls.EnumerateArray().Select(call => ParseCall(call, functions)).ToArray();
+        // 105B sometimes appends an empty clarification to a complete local read.
+        // Never discard a real question, a cancellation, or a conflicting directive.
+        if (content.Length > 1 && content[^1].Name == "next_turn" &&
+            content[^1].Arguments is { } tail && tail["action"]?.ToString() == "ask" &&
+            tail["detail"]?.ToString() == "" && content[..^1].All(c => ReadPlan.IsRead(c.Name) &&
+                c.Arguments!["product"]?.ToString() == "" && c.Arguments["language"]?.ToString() == tail["language"]?.ToString()))
+        {
+            content = content[..^1];
+        }
+        if (content.Length > 1 && content.Any(c => !ReadPlan.IsRead(c.Name)))
+        {
+            throw new InvalidDataException();
+        }
+        return new ChatResponse(new ChatMessage(ChatRole.Assistant, [.. content])) { FinishReason = ChatFinishReason.ToolCalls };
+    }
+
+    private static FunctionCallContent ParseCall(JsonElement call, AIFunction[] functions)
+    {
         var function = call.GetProperty("function");
         var name = function.GetProperty("name").GetString();
         var tool = functions.SingleOrDefault(f => f.Name == name) ?? throw new InvalidDataException();
@@ -80,8 +99,7 @@ internal sealed class SarvamToolClient(HttpClient http, string toolModel) : ICha
             }
         }
 
-        var content = new FunctionCallContent(call.GetProperty("id").GetString()!, tool.Name, args);
-        return new ChatResponse(new ChatMessage(ChatRole.Assistant, [content])) { FinishReason = ChatFinishReason.ToolCalls };
+        return new FunctionCallContent(call.GetProperty("id").GetString()!, tool.Name, args);
     }
 
     public object? GetService(Type serviceType, object? serviceKey = null) => null;
@@ -98,6 +116,6 @@ internal sealed class SingleToolClient(IChatClient inner) : FunctionInvokingChat
     protected override async ValueTask<object?> InvokeFunctionAsync(FunctionInvocationContext context, CancellationToken ct)
     {
         context.Terminate = true;
-        return await base.InvokeFunctionAsync(context, ct);
+        return await WorkflowTrace.Measure("tool." + context.Function.Name, async () => await base.InvokeFunctionAsync(context, ct));
     }
 }

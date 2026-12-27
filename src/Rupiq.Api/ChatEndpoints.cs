@@ -75,7 +75,7 @@ internal static class ChatEndpoints
         return Results.File(await service.Speak(SpeechRequest.FromReply(request.Text, request.Language), ct), "audio/mpeg");
     }
 
-    private static async Task<IResult> HandleAsync(ChatRequest question, SpendingChat chat, Ledger ledger,
+    private static async Task<IResult> HandleAsync(ChatRequest question, ConversationFlow flow, Ledger ledger,
         RupiqDbContext db, HttpContext context, CancellationToken ct)
     {
         if (context.Request.Headers["X-Rupiq-Client"] != "Blazor" || !question.IsValid())
@@ -89,18 +89,59 @@ internal static class ChatEndpoints
         {
             return error;
         }
-        var tools = new SpendingTools(new LedgerReader(db, ledger.Id), DateOnly.FromDateTime(DateTime.Today), receipt, context.RequestServices.GetRequiredService<ConversationStore>().Get(ledger.Id, question.ThreadId));
         try
         {
-            var result = await chat.Localized(question, tools, ct);
+            var stream = context.Request.Headers.Accept.Contains("application/x-ndjson");
+            Guid? searchId = null;
+            async Task Write(ChatEvent frame, CancellationToken token)
+            {
+                var response = context.Response;
+                if (!response.HasStarted)
+                {
+                    response.ContentType = "application/x-ndjson";
+                }
+                await response.WriteAsync(System.Text.Json.JsonSerializer.Serialize(frame, System.Text.Json.JsonSerializerOptions.Web) + "\n", token);
+                await response.Body.FlushAsync(token);
+            }
+            var result = await flow.Answer(question, receipt, ct,
+                (product, listings, at) => searchId = Wishlist.Remember(context, ledger.Id, product, listings, at),
+                stream ? (text, token) => Write(new("preview", text), token) : null);
+            if (stream)
+            {
+                await foreach (var chunk in result.Stream.WithCancellation(ct))
+                {
+                    await Write(new("delta", chunk), ct);
+                }
+                await Write(new("done", "", result.Language, result.Shopping, result.Prompt, searchId), ct);
+                return Results.Empty;
+            }
+            if (searchId.HasValue)
+            {
+                context.Response.Headers["X-Rupiq-Search"] = searchId.ToString();
+            }
+            if (result.Shopping)
+            {
+                context.Response.Headers["X-Rupiq-Smart-Buy"] = "true";
+            }
+            if (result.Prompt is { } prompt)
+            {
+                context.Response.Headers["X-Rupiq-Prompt"] = Convert.ToBase64String(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+                    new
+                    {
+                        prompt.Product,
+                        prompt.Limit,
+                        prompt.Plan,
+                        prompt.Models
+                    }));
+            }
             context.Response.Headers.ContentLanguage = result.Language;
             return Results.Ok(result.Stream);
         }
-        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+        catch (HttpRequestException ex) when (!context.Response.HasStarted && ex.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
         {
             return Results.StatusCode(429);
         }
-        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or System.Text.Json.JsonException)
+        catch (Exception ex) when (!context.Response.HasStarted && ex is HttpRequestException or InvalidDataException or System.Text.Json.JsonException)
         {
             return Results.StatusCode(502);
         }

@@ -42,7 +42,7 @@ class RupiqCall extends HTMLElement {
             }
             this.muted = !this.muted;
             this.stream.getAudioTracks()[0].enabled = !this.muted;
-            this.mute.textContent = this.muted ? "Unmute" : "Mute";
+            this.mute.querySelector("span").textContent = this.muted ? "Unmute" : "Mute";
             this.mute.setAttribute("aria-pressed", String(this.muted));
             this.listen();
         };
@@ -100,7 +100,7 @@ class RupiqCall extends HTMLElement {
             context.createMediaStreamSource(stream).connect(this.capture);
             this.capture.connect(context.destination);
             this.mute.disabled = this.muted = false;
-            this.mute.textContent = "Mute";
+            this.mute.querySelector("span").textContent = "Mute";
             this.mute.setAttribute("aria-pressed", "false");
             this.noise = .004;
             this.expiry = setTimeout(() => this.end("Five-minute session finished. Start again to continue."), 300000);
@@ -215,7 +215,7 @@ class RupiqCall extends HTMLElement {
         this.cancelTurn();
         clearTimeout(this.idle);
         this.status("recording", "I’m listening…", "");
-        const socket = new WebSocket(new URL("/voice/turn", location.href.replace(/^http/, "ws")));
+        const socket = new WebSocket(new URL(document.querySelector("[data-sample]") ? "/voice/turn?sample=1" : "/voice/turn", location.href.replace(/^http/, "ws")));
         socket.binaryType = "arraybuffer";
         const turn = this.turn = {
             socket, frames, count: frames.length, quiet: 0, answer: "", sources: new Set(), until: 0
@@ -237,8 +237,13 @@ class RupiqCall extends HTMLElement {
             }
             const { type, text } = JSON.parse(event.data);
             switch (type) {
+                case "preview":
                 case "partial":
                     this.caption.textContent = text;
+                    break;
+                case "shopping":
+                    turn.smartBuy = true;
+                    turn.prompt = JSON.parse(text);
                     break;
                 case "question":
                     this.caption.textContent = turn.question = text;
@@ -255,13 +260,13 @@ class RupiqCall extends HTMLElement {
                         break;
                     }
                     turn.recorded = true;
-                    const entry = { question: turn.question, answer: turn.answer, language: text };
+                    const entry = { question: turn.question, answer: turn.answer, language: text, smartBuy: !!turn.smartBuy };
                     if (entry.question.length <= 2000 && entry.answer.length <= 4000) {
                         this.history.push(entry);
                     }
                     this.log.textContent += "You · " + turn.question + "\nRupiq · " + turn.answer + "\n\n";
                     this.log.scrollTop = this.log.scrollHeight;
-                    this.callback.invokeMethodAsync("RecordTurn", this.threadId, entry).catch(() => {
+                    this.callback.invokeMethodAsync("RecordTurn", this.threadId, entry, turn.prompt ?? null).catch(() => {
                         this.log.textContent += "This reply could not be saved to chat.\n";
                         this.querySelector("details").open = true;
                     });

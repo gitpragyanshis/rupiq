@@ -1,6 +1,6 @@
 """Offline integration checks against a local Rupiq demo with the API key disabled."""
 
-import base64
+from datetime import date, timedelta
 from concurrent.futures import ThreadPoolExecutor
 import http.client
 import json
@@ -67,19 +67,22 @@ def verify(a, b):
         raise SystemExit("Requires an empty Sarvam API key and two batches with ten financial emails each.")
     messages = batch(a)
     assert len(messages) == config["emailCount"] and not request("demo/inbox", b)["messages"]
-    lines = [line for m in messages for line in m["lines"]]
-    assert sum(m["status"] == "Skipped" for m in messages) == config["emailCount"] - 10
-    assert sum(m["status"] == "Review" for m in messages) == 2
-    assert len(lines) == 9 and sum(line["linked"] for line in lines) == 2
-    assert count(a) == before + 7 and count(b) == before
-    item = next(line for line in lines if line["merchant"] == "Mango Leaf Cafe")
-    payload = {k: item[k] for k in ("merchant", "amountMinor", "spentOn", "category")}
+    assert all(m["status"] == "Review" and not m["lines"] for m in messages)
+    request("demo/coupons?count=1", a, {}, (202,))
+    wait_for(lambda: request("coupons/progress", a), lambda row: row["pending"] == 0)
+    assert not request("coupons", a)
+    assert count(a) == before and count(b) == before
+    payload = dict(merchant="Mango Leaf Cafe", amountMinor=45000,
+                   spentOn=(date.today() - timedelta(days=1)).isoformat(), category="Dining")
+    request("expenses", a, payload)
     match = request("expenses", a, payload, (409,))[0]
     link = dict(payload, matchId=match["id"])
     assert request("expenses", a, link)["id"] == match["id"]
 
     # Simulate the confirmed OCR fields via manual review, without external inference.
-    image = base64.b64decode(request("demo/documents", a)["documents"][0]["image"])
+    receipt = next(m for m in messages if m["billId"] and m["sender"] == "Meera Kirana")
+    image = request("bills/" + receipt["billId"] + "/preview", a)
+    assert image.startswith(b"\xff\xd8")
     path = "bills/?language=indic&handwritten=false&camera=false"
     bill = request(path, a, image)
     assert request(path, a, image)["duplicate"]
@@ -89,7 +92,7 @@ def verify(a, b):
     request(path + "/actions/manual", a, {})
     assert request(path + "/confirm", a, payload, (409,))[0]["id"] == match["id"]
     request(path + "/confirm", a, link)
-    assert count(a) == before + 7
+    assert count(a) == before + 1
     statement = next(m for m in messages if m["subject"] == "Account statement")
     preview = "bills/" + statement["billId"] + "/preview"
     assert request(preview, a).startswith(b"\xff\xd8")
@@ -104,16 +107,8 @@ def verify(a, b):
     assert count(b) == before + 2
     messages = batch(a)
     request("demo/inbox", a, {}, (429,))
-    pending = [line for m in messages for line in m["lines"] if line["pending"]]
-    assert pending
-    for line in pending:
-        path = "demo/inbox/resolve/" + line["id"]
-        decision = {"expenseId": line["matches"][0]["id"]}
-        request(path, b, decision, (409,))
-        previous = count(a)
-        request(path, a, decision)
-        request(path, a, decision, (409,))
-        assert count(a) == previous
+    assert all(m["status"] == "Review" and not m["lines"] for m in messages)
+    assert count(a) == before + 1
     manual = request("expenses", b)["expenses"]
     for months in (6, 3):
         settings = dict(months=months, monthlyRupees=50000, percentages=[0, 30, 60, 10, 0])

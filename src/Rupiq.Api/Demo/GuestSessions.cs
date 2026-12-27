@@ -11,8 +11,13 @@ internal static class GuestSessions
     // Never accept a ledger id from the caller. Only the random bearer token can open a workspace.
     static Guid Key(string token) => new(SHA256.HashData(Convert.FromHexString(token)).AsSpan(0, 16));
 
+    internal static bool IsPersonalRequest(HttpRequest request, string? personalKey) =>
+        !request.Headers.ContainsKey(Header) && !request.Path.StartsWithSegments("/api/demo") &&
+        !string.IsNullOrEmpty(personalKey) && request.Headers["X-Rupiq-Personal"] == personalKey;
+
     public static void UseGuests(this WebApplication app)
     {
+        var personalKey = app.Configuration["PersonalWorkspaceKey"];
         app.Use(async (context, next) =>
         {
             if (!context.Request.Path.StartsWithSegments("/api"))
@@ -21,6 +26,12 @@ internal static class GuestSessions
                 return;
             }
             context.Response.Headers.CacheControl = "no-store";
+            var request = context.Request;
+            if (IsPersonalRequest(request, personalKey))
+            {
+                await next();
+                return;
+            }
             var db = context.RequestServices.GetRequiredService<RupiqDbContext>();
             var ct = context.RequestAborted;
             var token = context.Request.Headers[Header].ToString();

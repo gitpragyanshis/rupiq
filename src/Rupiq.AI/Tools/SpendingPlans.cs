@@ -9,7 +9,27 @@ internal sealed record PurchaseGoal(string Name, long Price, int Months, long Sa
 
 public sealed class SpendingContext
 {
-    internal string? LastLanguage
+    public ChatTurn? PendingQuestion
+    {
+        get; set;
+    }
+    public Guid? PendingReceipt
+    {
+        get; set;
+    }
+    public ShoppingPrompt? Shopping
+    {
+        get; set;
+    }
+    public ReadPlan? PendingReads
+    {
+        get; set;
+    }
+    public decimal? LastKnownCost
+    {
+        get; set;
+    }
+    public string? LastLanguage
     {
         get; set;
     }

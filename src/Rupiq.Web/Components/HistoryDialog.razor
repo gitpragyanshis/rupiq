@@ -1,5 +1,6 @@
 @using Rupiq.Contracts
 @inject Workspace Clients
+@inject IJSRuntime JS
 
 <div class="overlay" @onkeydown="OnKey">
     <section role="dialog" aria-modal="true" aria-labelledby="history-title">
@@ -8,7 +9,7 @@
             <button class="link" aria-label="Close" disabled="@busy" @onclick="Closed"><Glyph Name="Close" /></button>
         </div>
         <form @onsubmit="Generate" @onsubmit:preventDefault>
-            <small>Replaces generated expenses only. This month is prorated through today.</small>
+            <small>Replaces generated expenses in the sample workspace only. This month is prorated through today.</small>
             <label>Duration
                 <select autofocus @bind="months">
                     <option value="3">3 months</option>
@@ -49,7 +50,7 @@
             {
                 <p role="alert">Couldn’t generate history. Reload the dashboard and try again.</p>
             }
-            <button class="primary" disabled="@(busy || Total != 100)">@(busy ? "Generating…" : "Generate history")</button>
+            <button type="submit" class="primary" disabled="@(busy || Total != 100)">@(busy ? "Generating…" : "Generate history")</button>
         </form>
     </section>
 </div>
@@ -142,12 +143,24 @@
         busy = true;
         try
         {
-            using var client = Clients.CreateClient();
-            using var response = await client.PostAsJsonAsync("api/demo/history", request);
-            response.EnsureSuccessStatusCode();
+            if (Clients.Token is null)
+            {
+                // The browser must receive the guest cookie before switching dashboards.
+                if (await JS.InvokeAsync<int>("rupiqSimulation", "history", request) != 204)
+                {
+                    failed = true;
+                    return;
+                }
+            }
+            else
+            {
+                using var client = Clients.CreateClient();
+                using var response = await client.PostAsJsonAsync("api/demo/history", request);
+                response.EnsureSuccessStatusCode();
+            }
             await Generated.InvokeAsync();
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JSException)
         {
             failed = true;
         }

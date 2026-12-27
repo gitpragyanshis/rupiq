@@ -19,8 +19,6 @@ def demo_url(resources):
         if (resource.get("resourceType") != "Project" or resource.get("source") != project
                 or resource.get("state") != "Running" or resource.get("healthStatus") != "Healthy"):
             raise ValueError(f"The Rupiq {name} project is missing or unhealthy.")
-        if str(resource.get("environment", {}).get("SeedSampleData")).lower() != "true":
-            raise ValueError(f"Demo mode is not confirmed for {name}. Personal mode cannot be shared.")
         if name == "web":
             urls = [item["url"] for item in resource["urls"] if item.get("name") == "https"]
             if len(urls) != 1 or not re.fullmatch(r"https://localhost:[1-9][0-9]{0,4}", urls[0]):
@@ -35,7 +33,7 @@ def check_web(url, path):
          "-H", "CF-Ray: rupiq-demo-check", url + path],
         stdout=subprocess.PIPE, check=True,
     )
-    if path == "/" and b'class="demo-notice">Guest demo' not in response.stdout:
+    if path == "/" and (b'class="demo-notice" data-sample' not in response.stdout or b"Back to personal" in response.stdout):
         raise ValueError("The running dashboard did not confirm the sample ledger.")
     if path == "/health" and response.stdout.strip() != b"Healthy":
         raise ValueError("Demo health check failed.")
@@ -76,6 +74,6 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         sys.exit(0)
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as error:
-        print(f"Cannot share Rupiq. {error}\nRun make demo and wait for healthy web and API resources.",
+        print(f"Cannot share Rupiq. {error}\nRun make run and wait for healthy web and API resources.",
               file=sys.stderr)
         sys.exit(1)

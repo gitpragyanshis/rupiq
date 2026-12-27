@@ -85,5 +85,20 @@ internal sealed record ConversationStyle(
             : $"{start.ToString("d MMM yyyy", culture)} – {end.ToString("d MMM yyyy", culture)}";
     }
 
+    public string Summary(string language, string highlights) => language switch
+    {
+        "od-IN" => $"ସବୁଠୁ ଅଧିକ ଖର୍ଚ୍ଚ ଏଠି ହୋଇଛି। {highlights}।",
+        "hi-IN" => $"सबसे ज़्यादा खर्च यहाँ हुआ। {highlights}।",
+        "bn-IN" => $"সবচেয়ে বেশি খরচ হয়েছে এখানে। {highlights}।",
+        "gu-IN" => $"સૌથી વધુ ખર્ચ અહીં થયો છે. {highlights}.",
+        "kn-IN" => $"ಹೆಚ್ಚು ಖರ್ಚಾಗಿರುವುದು ಇಲ್ಲಿ. {highlights}.",
+        "ml-IN" => $"ഏറ്റവും കൂടുതൽ ചെലവായത് ഇവിടെയാണ്. {highlights}.",
+        "mr-IN" => $"सर्वाधिक खर्च इथे झाला. {highlights}.",
+        "pa-IN" => $"ਸਭ ਤੋਂ ਵੱਧ ਖਰਚ ਇੱਥੇ ਹੋਇਆ। {highlights}।",
+        "ta-IN" => $"அதிகம் செலவானது இங்கே. {highlights}.",
+        "te-IN" => $"ఎక్కువ ఖర్చు ఇక్కడ జరిగింది. {highlights}.",
+        _ => $"Here’s where you spent the most. {highlights}."
+    };
+
     public static string Amount(long minor) => SpendingTools.Money(minor).Replace(".00", "", StringComparison.Ordinal);
 }

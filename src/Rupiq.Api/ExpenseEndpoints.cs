@@ -8,7 +8,7 @@ internal static class ExpenseEndpoints
     public static void MapExpenses(this WebApplication app)
     {
 
-        app.MapGet("/api/expenses", async (Ledger ledger, RupiqDbContext db, CancellationToken ct) =>
+        app.MapGet("/api/expenses", async (InboxSettings inbox, Ledger ledger, RupiqDbContext db, CancellationToken ct) =>
         {
             var categories = await db.Categories
                 .OrderBy(c => c.Id)
@@ -28,7 +28,7 @@ internal static class ExpenseEndpoints
 
             return new ExpenseDashboard(ledger.Sample, DateOnly.FromDateTime(DateTime.Today), categories, items,
                 ledger.Sample && await db.Expenses.AnyAsync(e => e.UserId == ledger.Id && e.CreatedBy == "history-generator" &&
-                    e.BillId == null && !db.TransactionSources.Any(s => s.ExpenseId == e.Id), ct));
+                    e.BillId == null && !db.TransactionSources.Any(s => s.ExpenseId == e.Id), ct), inbox.EmailCount);
         });
 
         app.MapPost("/api/expenses", async Task<IResult> (CreateExpense request, Ledger ledger, RupiqDbContext db, CancellationToken ct) =>

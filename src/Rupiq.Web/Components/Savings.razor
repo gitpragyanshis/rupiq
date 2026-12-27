@@ -1,0 +1,271 @@
+@using Rupiq.Contracts
+@inject Workspace Clients
+@implements IDisposable
+
+<div class="bar">
+    <h1>Savings</h1>
+    <button @onclick="Chat"><Glyph Name="Chat" />Smart Buy in chat</button>
+    <button class="primary" @onclick="Simulate"><Glyph Name="Savings" />Simulate coupon emails</button>
+</div>
+<div class="bar tabs">
+    <button aria-pressed="@(wishlist ? "true" : "false")" @onclick="() => wishlist = true">Wishlist @items?.Length</button>
+    <button aria-pressed="@(!wishlist ? "true" : "false")" @onclick="() => wishlist = false">Coupons @cards?.Count(c => c.Active)</button>
+</div>
+@if (progress.Pending > 0)
+{
+    <p role="status">Reading @progress.Pending coupon email(s) with Sarvam. Verified offers will appear here automatically.</p>
+}
+@if (progress.Review > 0)
+{
+    <p role="status">@progress.Review coupon email(s) need review in Inbox.</p>
+}
+@if (notice.Length > 0)
+{
+    <p role="status">@notice</p>
+}
+@if (wishlist)
+{
+    @if (items == null && busy)
+    {
+        <p role="status">Loading wishlist…</p>
+    }
+    else if (items is { Length: 0 })
+    {
+        <article>
+            <h2>What are you saving for?</h2>
+            <p>Search for a product with <strong>/smartbuy</strong> in Chat, then select <strong>Add to wishlist</strong> and set your target price.</p>
+            <button class="primary" @onclick="Chat">Open Smart Buy in chat</button>
+        </article>
+    }
+    else if (items != null)
+    {
+        <p>Saved coupon emails match automatically. Refresh prices to search with Sarvam. Each search may use credits.</p>
+        <div class="offers">
+            @foreach (var item in items)
+            {
+                <article @key="item.Id" class="wish">
+                    <div class="bar"><h2>@item.Product</h2><small>Target ₹@Money(item.Target)</small></div>
+                    @if (item.Cost is decimal price)
+                    {
+                        <strong>₹@Money(price) @(item.Complete ? (price <= item.Target ? "· Target reached" : $"· ₹{Money(price - item.Target)} above target") : "· Fees unconfirmed")</strong>
+                        <div><a href="@item.Url" target="_blank" rel="noopener noreferrer">@item.Merchant ↗</a> · Checked @item.CheckedAt?.ToString("dd MMM yyyy HH:mm") UTC</div>
+                    }
+                    else
+                    {
+                        <strong>Awaiting a verified price</strong>
+                    }
+                    @if (item.Match is { } match)
+                    {
+                        <div class="match">
+                            <b>@(Sample ? "Sample coupon" : "Coupon match") · @match.Merchant</b>
+                            <div><code>@match.Code</code> · Valid through @match.Expires.ToString("dd MMM yyyy")</div>
+                            @if (match.Url == null)
+                            {
+                                <div>Demo order at your target price. No merchant listing verified.</div>
+                            }
+                            <div>₹@Money(match.Saving) off · Estimated ₹@Money(match.EstimatedCost) @(match.Complete ? "" : "plus unknown fees")</div>
+                            @if (match.Complete && item.Cost is decimal original)
+                            {
+                                <b>@(match.EstimatedCost < original ? $"₹{Money(original - match.EstimatedCost)} below the best public total" : "The public deal is as good or better")</b>
+                            }
+                            <small>Replaces any public coupon. @(Sample ? "Simulation only." : "Confirm eligibility at checkout.")</small>
+                            @if (match.Url != null && match.Url != item.Url)
+                            {
+                                <a href="@match.Url" target="_blank" rel="noopener noreferrer">View @match.Merchant ↗</a>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <small>No matching active coupon</small>
+                    }
+                    <div class="bar">
+                        <button disabled="@busy" @onclick='() => Change(item, "refresh")'>Refresh prices</button>
+                        @if (Sample)
+                        {
+                            <button disabled="@busy" @onclick='() => Change(item, "coupon")'>Simulate matching coupon</button>
+                            <small>Sarvam scanning may use credits.</small>
+                        }
+                        <button class="link" disabled="@busy" @onclick='() => Change(item, "remove")'>Remove</button>
+                    </div>
+                </article>
+            }
+        </div>
+    }
+}
+else
+{
+    <div class="insight">
+        <span>In chat, try <strong>/smartbuy Apple AirPods 4</strong> for prices, delivery, installation and bank offers or <strong>Coupons for Swiggy ₹800</strong> to check a planned order.</span>
+    </div>
+    @if (cards == null)
+    {
+        <p role="status">Checking offers…</p>
+    }
+    else if (cards.Length == 0)
+    {
+        <h2>No saved coupons yet</h2>
+        <p>Simulate coupon emails to see personalized offers in a separate sample workspace. No mailbox access is needed.</p>
+    }
+    else
+    {
+        <h2>@cards.Count(c => c.Active) active offers</h2>
+        <p>Ranked by recent purchases and potential savings on a similar order. @(Sample ? "Sample codes cannot be used at checkout." : "")</p>
+        <div class="offers">
+            @foreach (var c in cards)
+            {
+                <article @key="c.Id">
+                    <div class="bar">
+                        <h2>@c.Merchant</h2>
+                        <small>@(c.Redeemed ? "Used" : c.Expired ? "Expired" : c.Category)</small>
+                    </div>
+                    <strong>@c.Percent% off · up to ₹@(c.CapMinor / 100)</strong>
+                    <div>Minimum ₹@(c.MinimumMinor / 100) · @(c.Expired ? "Expired" : "Valid through") @c.Expires.ToString("dd MMM yyyy")</div>
+                    @if (c.Active)
+                    {
+                        <p>@c.Reason</p>
+                        @if (c.EstimatedSaving > 0)
+                        {
+                            <b>Estimated saving ₹@((c.EstimatedSaving / 100m).ToString("0.##"))</b>
+                        }
+                    }
+                    <div class="bar">
+                        <code>@c.Code</code>
+                        @if (c.Active)
+                        {
+                            <button disabled="@busy" @onclick="() => Redeem(c.Id)">Mark used</button>
+                        }
+                    </div>
+                    <details><summary>Original email</summary>@c.EmailBody</details>
+                </article>
+            }
+        </div>
+    }
+}
+@if (error != "")
+{
+    <p role="alert">@error</p>
+    <button @onclick="Load">Retry</button>
+}
+
+@code {
+    [Parameter] public bool OpenCouponsFirst { get; set; }
+    [Parameter] public bool Sample { get; set; }
+    [Parameter] public EventCallback Simulate { get; set; }
+    [Parameter] public EventCallback Chat { get; set; }
+    CouponCard[]? cards;
+    string error = "";
+    bool busy, wishlist = true;
+    WishCard[]? items;
+    string notice = "";
+    static string Money(decimal value) => value.ToString("#,0.##");
+
+    async Task Change(WishCard item, string action)
+    {
+        busy = true;
+        error = "";
+        notice = action == "refresh" ? $"Checking prices for {item.Product}…" : "";
+        try
+        {
+            using var api = Clients.CreateClient();
+            using var response = action switch
+            {
+                "refresh" => await api.PostAsync($"api/wishlist/{item.Id}/refresh", null),
+                "coupon" => await api.PostAsync($"api/demo/wishlist/{item.Id}/coupon", null),
+                _ => await api.DeleteAsync($"api/wishlist/{item.Id}")
+            };
+            notice = "";
+            if (!response.IsSuccessStatusCode)
+            {
+                error = response.StatusCode == System.Net.HttpStatusCode.TooManyRequests ? "Sample coupon limit reached."
+                    : action == "refresh" ? "No new verified price available. Saved prices are unchanged." : "Couldn’t update this item.";
+                return;
+            }
+            await Load();
+            notice = action switch
+            {
+                "coupon" => "Sample email sent to Inbox. Only verified offers can match your wishlist.",
+                "refresh" => $"Updated prices for {item.Product}.",
+                _ => "Removed from wishlist."
+            };
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            notice = "";
+            error = "Couldn’t update the wishlist. Reload to check the latest status.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    readonly CancellationTokenSource lifetime = new();
+    CouponProgress progress = new(0, 0);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(lifetime.Token))
+            {
+                if (!busy && progress.Pending > 0 && error == "")
+                {
+                    await Load();
+                    StateHasChanged();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+
+    protected override Task OnInitializedAsync()
+    {
+        wishlist = !OpenCouponsFirst;
+        return Load();
+    }
+    Task Load() => Update(null);
+    Task Redeem(Guid id) => Update(id);
+
+    async Task Update(Guid? id)
+    {
+        busy = true;
+        error = "";
+        try
+        {
+            using var api = Clients.CreateClient();
+            if (id.HasValue)
+            {
+                using var result = await api.PostAsync($"api/coupons/{id}/redeem", null);
+                result.EnsureSuccessStatusCode();
+            }
+            if (Sample)
+            {
+                progress = await api.GetFromJsonAsync<CouponProgress>("api/coupons/progress") ?? new(0, 0);
+            }
+            items = await api.GetFromJsonAsync<WishCard[]>("api/wishlist") ?? [];
+            cards = await api.GetFromJsonAsync<CouponCard[]>("api/coupons") ?? [];
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            error = "Couldn’t refresh Savings. Retry to check the latest status.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

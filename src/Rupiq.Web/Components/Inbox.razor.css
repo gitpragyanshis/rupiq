@@ -1,6 +1,6 @@
 .mail { max-width: 990px; margin: auto; overflow-wrap: anywhere; }
 .meta, time, small, .subject { color: var(--muted); }
-.filters, .reset, .purchase, .summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.filters, .purchase, .summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .filters { margin: 18px 0; gap: 6px; }
 .filters button { border-radius: 20px; font-size: 13px; }
 .filters button[aria-pressed=true] { color: var(--accent); border-color: currentColor; background: #efedff; }
@@ -23,7 +23,6 @@ details[open] .sender::before { content: "⌄"; }
 .body { white-space: pre-wrap; line-height: 1.9; }
 .purchase { border-top: 1px solid var(--line); padding: 10px 0; }
 .purchase span { margin-right: auto; }
-.reset { justify-content: end; margin-top: 20px; }
 @media(max-width:730px) {
     summary { grid-template-columns: 1fr auto; padding: 14px 12px; gap: 6px; }
     time { grid-column: 2; grid-row: 1; text-align: right; font-size: 12px; }

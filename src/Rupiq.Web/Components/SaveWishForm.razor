@@ -1,0 +1,59 @@
+@using Rupiq.Contracts
+@inject Workspace Clients
+
+@if (!editing)
+{
+    <button class="link" @onclick="() => editing = true">♡ @(saved ? "Update target" : "Add to wishlist")</button>
+    @if (saved)
+    {
+        <small role="status">Saved in Savings · Wishlist</small>
+    }
+}
+else
+{
+    <form class="bar" @onsubmit="Save" @onsubmit:preventDefault>
+        <label>Target price (₹)
+            <input type="number" min="0.01" max="99999999" step="0.01" required @bind="target" disabled="@busy" />
+        </label>
+        <button class="primary" disabled="@busy">Save target</button>
+        <button type="button" disabled="@busy" @onclick="() => editing = false">Cancel</button>
+    </form>
+    @if (error != "")
+    {
+        <p role="alert">@error</p>
+    }
+}
+
+@code {
+    [Parameter] public Guid SearchId { get; set; }
+    decimal? target;
+    bool editing, saved, busy;
+    string error = "";
+
+    async Task Save()
+    {
+        busy = true;
+        error = "";
+        try
+        {
+            using var api = Clients.CreateClient();
+            using var result = await api.PostAsJsonAsync("api/wishlist", new SaveWish(SearchId, target ?? 0));
+            if (result.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                error = "This search expired. Run Smart Buy again to save a target.";
+                return;
+            }
+            result.EnsureSuccessStatusCode();
+            saved = true;
+            editing = false;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            error = "Couldn’t save this target. Please retry.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

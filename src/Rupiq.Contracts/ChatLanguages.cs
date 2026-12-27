@@ -6,9 +6,15 @@ public sealed record SpeechRequest(string Text, string Language)
     // A financial reply can include a visual date/count footer after the spoken answer.
     private const string DetailSeparator = "\n\n📅 ";
     public static string WithDetails(string answer, string details) => answer + DetailSeparator + details;
+    private const string EvidenceSeparator = "\n\n—\n";
+    public static string WithEvidence(string summary, string evidence) => summary + EvidenceSeparator + evidence;
     public static SpeechRequest FromReply(string reply, string language)
     {
         var split = reply.LastIndexOf(DetailSeparator, StringComparison.Ordinal);
+        if (split < 0)
+        {
+            split = reply.IndexOf(EvidenceSeparator, StringComparison.Ordinal);
+        }
         return new(split < 0 ? reply : reply[..split], language);
     }
 

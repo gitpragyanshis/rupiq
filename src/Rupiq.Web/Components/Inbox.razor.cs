@@ -6,39 +6,45 @@ namespace Rupiq.Web.Components;
 
 public partial class Inbox
 {
+    [Parameter, EditorRequired] public string[] Categories { get; set; } = [];
     [Parameter]
-    public EventCallback<Guid> Review
+    public DateOnly Today
     {
         get; set;
     }
+    Guid? reviewing;
+    bool refreshPending;
+    string receiptNotice = "";
+
+    async Task FinishReview(string notice)
+    {
+        reviewing = null;
+        receiptNotice = notice;
+        refreshPending = true;
+        await Refresh();
+    }
+
     [Parameter]
     public EventCallback<string> Ask
     {
         get; set;
     }
     const string Path = "api/demo/inbox";
-    readonly string[] tabs = ["All", "Extracted", "Review", "Skipped"];
+    readonly string[] tabs = ["All", "Extracted", "Coupon", "Review", "Skipped"];
     readonly CancellationTokenSource lifetime = new();
     InboxSnapshot? data;
     string filter = "All", error = "";
-    bool busy, confirmReset;
+    bool busy;
     bool Processing => data?.Messages.Any(m => m.Status == "Processing") == true;
     IEnumerable<InboxMessage> Messages(string tab) => data!.Messages.Where(m => tab == "All" || m.Status == tab);
 
-    protected override async Task OnInitializedAsync()
-    {
-        await Refresh();
-        if (Simulate && data is { Remaining: > 0 } && !Processing && !lifetime.IsCancellationRequested)
-        {
-            await Generate();
-        }
-    }
-
     [Parameter]
-    public bool Simulate
+    public EventCallback ConfigureEmails
     {
         get; set;
     }
+
+    protected override Task OnInitializedAsync() => Refresh();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -51,7 +57,7 @@ public partial class Inbox
         {
             while (await timer.WaitForNextTickAsync(lifetime.Token))
             {
-                if (Processing && !busy && error == "")
+                if (!busy && (refreshPending || (Processing && error == "")))
                 {
                     await Refresh();
                     StateHasChanged();
@@ -102,14 +108,8 @@ public partial class Inbox
     }
 
     Task Refresh() => Run(null);
-    Task Generate()
-    {
-        filter = "All";
-        return Run(Path);
-    }
     Task Resolve(Guid line, Guid decision) => Run($"{Path}/resolve/{line}", new MatchDecision(decision));
     Task Action(Guid email, string action) => Run($"{Path}/{email}/{action}");
-    Task Reset() => Run("api/demo/reset");
 
     async Task Run(string? url, MatchDecision? decision = null)
     {
@@ -126,13 +126,13 @@ public partial class Inbox
             {
                 using var response = await client.PostAsJsonAsync(url, decision, lifetime.Token);
                 response.EnsureSuccessStatusCode();
-                if (url == "api/demo/reset")
-                {
-                    Navigation.NavigateTo("/", true);
-                    return;
-                }
             }
-            data = await client.GetFromJsonAsync<InboxSnapshot>(Path, lifetime.Token);
+            do
+            {
+                refreshPending = false;
+                data = await client.GetFromJsonAsync<InboxSnapshot>(Path, lifetime.Token);
+            }
+            while (refreshPending && !lifetime.IsCancellationRequested);
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
         {

@@ -7,19 +7,6 @@ using Rupiq.Infrastructure.Storage;
 
 internal static class InboxEndpoints
 {
-    internal static void FilterInbox(InboxBatch batch)
-    {
-        foreach (var email in batch.Emails)
-        {
-            // Only known simulator layouts and attachments need the paid processing pipeline.
-            if (email.BillId is null && InboxText.Identify(email.Body) == "Skip")
-            {
-                email.Status = "Skipped";
-                email.Note = "No paid receipt or statement found.";
-            }
-        }
-    }
-
     public static void MapInbox(this WebApplication app)
     {
         var group = app.MapGroup("/api/demo/inbox");
@@ -61,8 +48,12 @@ internal static class InboxEndpoints
             }
             return new InboxSnapshot(results.ToArray(), Math.Max(0, limit - batches), classifier.Enabled, settings.EmailCount, settings.FinancialEmailCount);
         });
-        group.MapPost("/", async Task<IResult> (Ledger ledger, RupiqDbContext db, ReceiptStore store, IInboxSource source, CancellationToken ct) =>
+        group.MapPost("/", async Task<IResult> (Ledger ledger, RupiqDbContext db, ReceiptStore store, IInboxSource source, int? count, CancellationToken ct) =>
         {
+            if (count is < 1 or > 100)
+            {
+                return Results.BadRequest();
+            }
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             await ledger.PrepareWriteAsync(db, ct);
             var user = await db.Users.SingleAsync(u => u.Id == ledger.Id, ct);
@@ -70,8 +61,7 @@ internal static class InboxEndpoints
             {
                 return Results.StatusCode(429);
             }
-            var batch = source.Generate(user.Id, DateOnly.FromDateTime(DateTime.Today), user.InboxBatches++);
-            FilterInbox(batch);
+            var batch = source.Generate(user.Id, DateOnly.FromDateTime(DateTime.Today), user.InboxBatches++, count);
             db.InboxEmails.AddRange(batch.Emails);
             db.Bills.AddRange(batch.Attachments.Select(a => a.Bill));
             await db.SaveChangesAsync(ct);
@@ -109,6 +99,10 @@ internal static class InboxEndpoints
             }
             mail.Status = action == "skip" ? "Skipped" : "Approved";
             mail.Note = null;
+            if (action == "approve")
+            {
+                mail.Attempts = 0;
+            }
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return Results.Ok();

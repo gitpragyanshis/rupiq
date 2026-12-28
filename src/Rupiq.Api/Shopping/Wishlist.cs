@@ -94,7 +94,8 @@ internal static class Wishlist
     }
 
     private static DealCost[] Prices(Wish wish) =>
-        DealCost.Rank(JsonSerializer.Deserialize<DealFinder.Listing[]>(wish.Listings) ?? []);
+        DealCost.Rank((JsonSerializer.Deserialize<DealFinder.Listing[]>(wish.Listings) ?? [])
+            .Where(item => item.Area == ShoppingLocation.Current.Label && item.DeliveryEstimate != null));
 
     internal static WishCard Describe(Wish wish, CouponCard[] cards, bool sample)
     {

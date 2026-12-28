@@ -91,15 +91,14 @@ public sealed partial class SpendingTools
         if (filter.Item.Length > 0)
         {
             var matches = lines.Take(filter.Limit).Select(x => $"{x.Expense.SpentOn:dd MMM yyyy} · {x.Expense.Merchant} · {x.Line.Name} · {Money(x.Line.AmountMinor)}");
-            if (Style is { } style)
+            if (Spoken)
             {
                 var names = lines.Select(x => x.Line.Alias ?? x.Line.Name).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToArray();
                 var stores = lines.Select(x => x.Expense.Merchant).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToArray();
                 var subject = names.Length == 1 ? names[0] : filter.Item;
                 var location = stores.Length == 1 ? $" · {stores[0]}" : "";
-                var when = style.Period(filter.From, filter.Through, today, ReplyLanguage);
-                var caveat = incomplete ? " " + PurchaseSummary.Incomplete(ReplyLanguage) : "";
-                return Say($"{subject}{location} — " + string.Format(style.Spent, when, total) + caveat,
+                var caption = incomplete ? "Item spending on receipts with details only" : "Item spending";
+                return SpokenReport(CaptionFor(caption, filter.From, filter.Through), $"{subject}{location} — {total}",
                     $"{label.Trim()}\n" + string.Join("\n", matches));
             }
             return Render(incomplete ? "Here’s what I found on the itemized receipts. Some receipts lack details." : "Here’s what you spent on this item.",
@@ -110,7 +109,7 @@ public sealed partial class SpendingTools
         var products = lines.GroupBy(x => (x.Line.Alias ?? x.Line.Name).Normalize().Trim(), StringComparer.OrdinalIgnoreCase)
             .Select(g => new
             {
-                Name = PurchaseSummary.Name(g.Key, ReplyLanguage),
+                Name = g.Key,
                 Original = g.First().Line.Name,
                 Key = g.Key,
                 Amount = g.Sum(x => x.Line.AmountMinor),
@@ -123,12 +122,11 @@ public sealed partial class SpendingTools
         var title = merchant.Length == 1 ? $"{merchant[0]} · {period}" : label.Trim();
         var more = products.Length > filter.Limit ? $" · {filter.Limit}/{products.Length}" : "";
         var details = $"{title}{more}\n" + string.Join("\n", breakdown);
-        if (!incomplete && products.Length > 1 && Style != null)
+        if (!incomplete && products.Length > 1 && Spoken)
         {
             var top = products[0];
             var highlights = string.Join(", ", products.Take(Math.Min(3, filter.Limit)).Select(p => p.Name));
-            var intro = $"{highlights}. " + PurchaseSummary.Describe(ReplyLanguage, total, top.Name, Money(top.Amount));
-            return Say(intro, details);
+            return SpokenReport("Total and largest item", $"{total}. {top.Name} — {Money(top.Amount)}. {highlights}", details);
         }
         if (!incomplete && products.Length > 1)
         {

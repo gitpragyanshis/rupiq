@@ -8,6 +8,11 @@ using Rupiq.Infrastructure.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
+if (!builder.Configuration.GetSection("Shopping").Exists())
+{
+    builder.Configuration.AddJsonFile("shopping.json", optional: false, reloadOnChange: false);
+}
+ShoppingLocation.Configure(builder.Configuration.GetSection("Shopping"));
 var connection = builder.Configuration.GetConnectionString("rupiq")
     ?? throw new InvalidOperationException("Start via Aspire or set ConnectionStrings__rupiq.");
 var storage = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "orleans" };
@@ -73,6 +78,7 @@ else
     builder.Services.AddSingleton<IReceiptScreening, DirectScan>();
 }
 
+builder.Services.AddSingleton<IMerchantBrowser, MerchantBrowser>();
 builder.Services.AddHttpClient<DealFinder>(client =>
 {
     client.BaseAddress = new Uri("https://chat.sarvamclaw.sarvam.ai/");
@@ -89,6 +95,7 @@ app.MapHealthChecks("/health");
 app.MapExpenses();
 app.MapBills();
 app.UseGuests();
+app.MapGet("/api/shopping/location", () => Results.Text(ShoppingLocation.Current.Label));
 app.MapInbox();
 app.MapCoupons();
 app.MapWishlist();

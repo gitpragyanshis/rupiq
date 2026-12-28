@@ -7,10 +7,55 @@ using Xunit;
 
 public class SmartBuyTests
 {
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void ConfigureTestLocation()
+    {
+        ShoppingLocation.Configure(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["City"] = "Bengaluru",
+            ["Alias"] = "Bangalore",
+            ["PinCode"] = "560034"
+        }).Build());
+    }
+
+    [Fact]
+    public void LocationSwitchRequiresExactPinAndFulfillment()
+    {
+        var area = ShoppingLocation.Read(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["City"] = "Pune",
+            ["PinCode"] = "411001"
+        }).Build());
+        Assert.True(area.Scoped("Camera Pune 411001"));
+        Assert.False(area.Scoped("Camera Pune"));
+        Assert.False(area.Scoped("Camera Bengaluru 411001"));
+        Assert.False(area.Scoped("Camera Pune 411001 560034"));
+        Assert.True(DealFinder.Local("Delivery to Pune 411001", area));
+        Assert.True(DealFinder.Local("In stock at PIN 411001", area));
+        Assert.False(DealFinder.Local("Available in Pune", area));
+        Assert.False(DealFinder.Local("Registered office Pune 411001", area));
+        Assert.False(DealFinder.Local("Delivery to Pune 4110010", area));
+        Assert.False(DealFinder.Local("Delivery to 560034", area));
+        Assert.False(DealFinder.Local("No delivery to 411001", area));
+        Assert.Throws<InvalidOperationException>(() => ShoppingLocation.Read(new ConfigurationBuilder().Build()));
+    }
+
+    [Fact]
+    public void OldWishlistEvidenceCannotCrossLocations()
+    {
+        var wish = new Rupiq.Core.Wish
+        {
+            Product = Listing.Product,
+            ProductKey = Listing.Product.ToUpperInvariant(),
+            Listings = JsonSerializer.Serialize(new[] { Listing, Listing with { Area = ShoppingLocation.Current.Label }, Listing with { Area = "Bengaluru 560001", DeliveryEstimate = "Tomorrow" } })
+        };
+        Assert.Null(Wishlist.Describe(wish, [], false).Cost);
+    }
+
     static readonly DateOnly Today = new(2026, 12, 26);
-    const string Url = "https://www.amazon.in/dp/ABC123";
+    const string Url = "https://www.amazon.in/dp/ABC1234567";
     static readonly DealFinder.Listing Listing = new("Apple AirPods 4", Url, 12900, BankOffer: "Bengaluru 10% off with HDFC");
-    static readonly DealFinder.Evidence Source = new(Url, "Apple AirPods 4", ["Available in Bangalore. Buy now ₹12,900.00. Bengaluru 10% off with HDFC"], null);
+    static readonly DealFinder.Evidence Source = new(Url, "Apple AirPods 4", ["Available in Bangalore 560034. Buy now ₹12,900.00. Bengaluru 10% off with HDFC"], null);
 
     [Theory]
     [InlineData("Samsung TV", "Samsung OLED TV S90D")]
@@ -40,7 +85,7 @@ public class SmartBuyTests
     {
         object[] events =
         [
-            new { type = "tool-input-available", toolCallId = "s", toolName = "web_search", input = new { query = $"Camera {city}" } },
+            new { type = "tool-input-available", toolCallId = "s", toolName = "web_search", input = new { query = $"Camera {city} 560034" } },
             new { type = "tool-output-available", toolCallId = "s", output = new { results = new[] { Source with { Title = "Buy Camera Z50 at Reliance Digital", Highlights = null } } } },
             new { type = "text-delta", delta = """{"models":["Camera Z99"]}""" },
             new { type = "finish", finishReason = "stop" }
@@ -93,7 +138,7 @@ public class SmartBuyTests
         var evidence = new List<DealFinder.Evidence>
         {
             Source with { Title = a.Product },
-            Source with { Title = b.Product, Url = b.Url, Highlights = ["Available in Bengaluru. Buy now ₹13,900."] }
+            Source with { Title = b.Product, Url = b.Url, Highlights = ["Available in Bengaluru 560034. Buy now ₹13,900."] }
         };
         var results = DealFinder.Validate([a, b], evidence, search.Product, Today);
         Assert.Equal(2, results.Length);
@@ -109,28 +154,42 @@ public class SmartBuyTests
         Assert.Single(DealFinder.Validate([a, b], evidence, exact.Product, Today));
     }
 
+    [Theory]
+    [InlineData("Lumina 8", "Lumina 8 Outdoor")]
+    [InlineData("Vento Q3", "Case compatible with Vento Q3")]
+    [InlineData("Arc 33", "Arc 330")]
+    public void ExactSearchRejectsUnrequestedVariantsAndAccessories(string product, string title)
+    {
+        var listing = Listing with
+        {
+            Product = product
+        };
+        Assert.Empty(DealFinder.Validate([listing], [Source with { Title = title }], product, Today));
+        Assert.Single(DealFinder.Validate([listing], [Source with { Title = product }], product, Today));
+    }
+
     [Fact]
     public void LatestFollowUpPreservesFeaturesAndNeedsIndependentEvidence()
     {
-        var prompt = new ShoppingPrompt(ShoppingPrompt.Anc, " under ₹20,000");
+        var prompt = new ShoppingPrompt("Apple AirPods 4 with Active Noise Cancellation", " under ₹20,000");
         var query = prompt.Resolve("check the latest AirPods model then");
         Assert.Equal("Apple AirPods latest with Active Noise Cancellation under ₹20,000", query);
         var next = ShoppingPrompt.Parse("Smart Buy: " + query)!;
-        Assert.Equal(ShoppingPrompt.Anc + prompt.Limit, next.Resolve("4"));
+        Assert.Equal("Apple AirPods 4 with Active Noise Cancellation" + prompt.Limit, next.Resolve("4"));
         var listing = Listing with
         {
-            Product = ShoppingPrompt.Anc
+            Product = "Apple AirPods 4 with Active Noise Cancellation"
         };
         var hit = Source with
         {
-            Title = ShoppingPrompt.Anc
+            Title = "Apple AirPods 4 with Active Noise Cancellation"
         };
         string[] alternatives = [];
         Assert.Empty(DealFinder.Validate([listing], [hit], next.Product, Today, names => alternatives = names));
-        Assert.Equal(ShoppingPrompt.Anc, Assert.Single(alternatives));
+        Assert.Equal("Apple AirPods 4 with Active Noise Cancellation", Assert.Single(alternatives));
         var evidence = hit with
         {
-            Highlights = ["Latest Apple AirPods 4 with ANC. Available in Bengaluru. Price ₹12,900."]
+            Highlights = ["Latest Apple AirPods 4 with Active Noise Cancellation. Available in Bengaluru 560034. Price ₹12,900."]
         };
         Assert.Single(DealFinder.Validate([listing], [evidence], next.Product, Today));
         Assert.Empty(DealFinder.Validate([Listing], [Source], next.Product, Today));
@@ -145,9 +204,9 @@ public class SmartBuyTests
     {
         var family = ShoppingPrompt.Parse("Smart Buy: airpods under ₹13,000")!;
         var next = ShoppingPrompt.Parse("Smart Buy: " + family.Resolve(reply))!;
-        Assert.True(next.AirPods);
-        Assert.Equal(ShoppingPrompt.Anc + " under ₹13,000", next.Resolve("AirPods 4 ANC"));
-        Assert.Equal(ShoppingPrompt.Standard + " under ₹13,000", next.Resolve("Standard"));
+        Assert.Equal("airpods 4", next.Product);
+        Assert.Equal(" under ₹13,000", next.Limit);
+        Assert.Empty(next.Options);
         Assert.Null(family.Resolve("AirPods purchases last month"));
         Assert.Null(family.Resolve("How much did I spend?"));
     }
@@ -167,30 +226,33 @@ public class SmartBuyTests
     public void ConfirmationKeepsTheProductUntilAnEditionIsSelected(string reply)
     {
         var prompt = ShoppingPrompt.Parse("Smart Buy: AirPods 4 under ₹13,000")!;
-        Assert.Contains("Apple AirPods 4", prompt.Clarify(reply));
+        Assert.Null(prompt.Question);
         Assert.Null(prompt.Resolve(reply));
-        Assert.Equal(ShoppingPrompt.Anc + " under ₹13,000", prompt.Resolve("Yes, with ANC"));
-        Assert.Equal(ShoppingPrompt.Standard + " under ₹13,000", prompt.Resolve("Standard"));
-        Assert.True(ShoppingPrompt.Cancels("No thanks."));
-        Assert.Null(prompt.Clarify("How much did I spend?"));
+        var variants = prompt with
+        {
+            Plan = new("ask", "Which edition?", ["Studio", "Outdoor"])
+        };
+        Assert.Null(variants.Resolve(reply));
+        Assert.Equal("AirPods 4 Studio available models under ₹13,000", variants.Resolve("Studio"));
+        Assert.Null(variants.Resolve("Standard"));
     }
 
     [Fact]
     public void CompactModelClarificationPreservesBudgetAndSeparatesEditions()
     {
         var prompt = ShoppingPrompt.Parse("Smart Buy: AirPods4 under ₹13,000")!;
-        Assert.True(prompt.NeedsDetails);
-        Assert.Equal("Apple AirPods 4 under ₹13,000", prompt.Resolve("standard"));
-        Assert.Equal(ShoppingPrompt.Anc + " under ₹13,000", prompt.Resolve("ANC"));
+        Assert.False(prompt.NeedsDetails);
+        Assert.Null(prompt.Resolve("standard"));
+        Assert.Null(prompt.Resolve("ANC"));
         Assert.Null(prompt.Resolve("How much did I spend?"));
         Assert.Single(DealFinder.Validate([Listing], [Source], "AirPods4", Today));
         var anc = Source with
         {
             Title = "Apple AirPods4 ANC"
         };
-        Assert.Empty(DealFinder.Validate([Listing], [anc], ShoppingPrompt.Standard, Today));
-        Assert.Single(DealFinder.Validate([Listing with { Product = ShoppingPrompt.Anc }], [anc], ShoppingPrompt.Anc, Today));
-        Assert.Empty(DealFinder.Validate([Listing], [Source], ShoppingPrompt.Anc, Today));
+        Assert.Empty(DealFinder.Validate([Listing], [anc], Listing.Product, Today));
+        Assert.Single(DealFinder.Validate([Listing with { Product = "Apple AirPods 4 ANC" }], [anc], "AirPods 4 ANC", Today));
+        Assert.Empty(DealFinder.Validate([Listing], [Source], "Apple AirPods 4 with Active Noise Cancellation", Today));
     }
 
     [Fact]
@@ -243,8 +305,8 @@ public class SmartBuyTests
         Assert.Empty(DealFinder.Validate([Listing], [Source with { Published = DateTimeOffset.Parse("2024-09-09T00:00:00Z") }], "AirPods 4", Today));
         Assert.Empty(DealFinder.Validate([Listing], [Source], "AirPods 4 Pro", Today));
         Assert.Empty(DealFinder.Validate([Listing with { Price = 1290 }], [Source], "AirPods 4", Today));
-        Assert.Empty(DealFinder.Validate([Listing], [Source with { Highlights = ["In stock in Bangalore. MRP ₹12,900, offer ₹11,900"] }], "AirPods 4", Today));
-        Assert.Empty(DealFinder.Validate([Listing], [Source with { Highlights = ["Delivery to Bengaluru ₹12,900 · out of stock"] }], "AirPods 4", Today));
+        Assert.Empty(DealFinder.Validate([Listing], [Source with { Highlights = ["In stock in Bangalore 560034. MRP ₹12,900, offer ₹11,900"] }], "AirPods 4", Today));
+        Assert.Empty(DealFinder.Validate([Listing], [Source with { Highlights = ["Delivery to Bengaluru 560034 ₹12,900 · out of stock"] }], "AirPods 4", Today));
         Assert.Empty(DealFinder.Validate([Listing], [], "AirPods 4", Today));
         var verified = Assert.Single(DealFinder.Validate([Listing with { BankOffer = "Made up deal" }], [Source], "AirPods 4", Today));
         Assert.Null(verified.BankOffer);
@@ -252,14 +314,18 @@ public class SmartBuyTests
     }
 
     [Theory]
+    [InlineData("Delivery to 560034 not possible", false)]
+    [InlineData("Delivery to 560034 not currently available", false)]
+    [InlineData("Delivery to Bangalore", false)]
+    [InlineData("Delivery to Bangalore 560001", false)]
     [InlineData("Available across India", false)]
     [InlineData("Delivery in Mumbai", false)]
     [InlineData("Bangalore corporate office", false)]
-    [InlineData("Not available in Bengaluru", false)]
-    [InlineData("Delivery to Bangalore unavailable", false)]
-    [InlineData("Pickup in Bengaluru", true)]
-    [InlineData("Free delivery to Bangalore", true)]
-    [InlineData("Bengaluru store in stock", true)]
+    [InlineData("Not available in Bengaluru 560034", false)]
+    [InlineData("Delivery to Bangalore 560034 unavailable", false)]
+    [InlineData("Pickup in Bengaluru 560034", true)]
+    [InlineData("Free delivery to Bangalore 560034", true)]
+    [InlineData("Bengaluru 560034 store in stock", true)]
     public void RequiresLocalEvidence(string location, bool expected)
     {
         var hit = Source with
@@ -274,11 +340,13 @@ public class SmartBuyTests
     [Fact]
     public void CityIsSeparateFromVariantAndBudget()
     {
+        Assert.Equal(("AirPods 4", (decimal?)560034), SmartBuy.ProductQuery("Smart Buy: AirPods 4 under 560034"));
+        Assert.Equal(("AirPods 4", (decimal?)13000), SmartBuy.ProductQuery("Smart Buy: AirPods 4 in Bengaluru 560034 under ₹13,000"));
         Assert.Equal(("AirPods 4", (decimal?)13000), SmartBuy.ProductQuery("Smart Buy: AirPods 4 in Bengaluru under ₹13,000"));
         Assert.Equal(("AirPods 4", (decimal?)13000), SmartBuy.ProductQuery("Smart Buy: AirPods 4 under ₹13,000 in Bangalore"));
         var hit = Source with
         {
-            Highlights = ["Delivery in Mumbai ₹12,900", "Delivery in Bangalore ₹13,900"]
+            Highlights = ["Delivery in Mumbai ₹12,900", "Delivery in Bangalore 560034 ₹13,900"]
         };
         Assert.Empty(DealFinder.Validate([Listing], [hit], "AirPods 4", Today));
         Assert.Contains("Bengaluru", SmartBuy.CompareOffers([], [], DateTimeOffset.UnixEpoch));
@@ -317,7 +385,103 @@ public class SmartBuyTests
         Assert.Contains("📍 Bengaluru", answer);
         Assert.Equal(2, answer.Split("Bengaluru").Length);
         Assert.Contains("10% off with HDFC", answer);
-        Assert.DoesNotContain("Bengaluru", ShoppingPrompt.Parse("Smart Buy: AirPods4")!.Question);
+        Assert.Null(ShoppingPrompt.Parse("Smart Buy: AirPods4")!.Question);
+    }
+
+    internal sealed class FakeBrowser : IMerchantBrowser
+    {
+        public Task<MerchantBrowser.Quote[]> Check(string[] urls, ShoppingLocation area, CancellationToken ct)
+        {
+            Assert.Equal(Url, Assert.Single(urls));
+            Assert.Equal("560034", area.PinCode);
+            return Task.FromResult<MerchantBrowser.Quote[]>([new(Url, Listing.Product, area.Label, "Delivery tomorrow", "₹12,900")]);
+        }
+    }
+
+    [Theory]
+    [InlineData("560034", "Delivery tomorrow", "₹12,900", true)]
+    [InlineData("Deliver to\nBengaluru 560034\u200c", "FREE delivery Wednesday, 30 December. Details", "₹12,900", true)]
+    [InlineData("560001", "Delivery tomorrow", "₹12,900", false)]
+    [InlineData("560034", "Delivery not available", "₹12,900", false)]
+    [InlineData("560034", "Delivery tomorrow", "MRP ₹12,900", false)]
+    [InlineData("560034", "Delivery tomorrow", "₹12,900 on exchange", false)]
+    [InlineData("560034", "Delivery tomorrow", "₹12,900 ₹11,900", false)]
+    [InlineData("560034", "Select location", "₹12,900", false)]
+    public void RequiresBoundMerchantQuote(string pin, string delivery, string price, bool accepted)
+    {
+        var page = new MerchantBrowser.Quote(Url, Listing.Product, pin, delivery, price);
+        var result = DealFinder.VerifyPage(page, Listing.Product);
+        Assert.Equal(accepted, result != null);
+        Assert.Null(DealFinder.VerifyPage(page with
+        {
+            Title = "AirPods 4 Pro"
+        }, Listing.Product));
+    }
+
+    [Theory]
+    [InlineData("Only 2 left in stock.", true)]
+    [InlineData("In stock", true)]
+    [InlineData("Only 0 left in stock.", false)]
+    [InlineData("Currently unavailable.", false)]
+    [InlineData("Not in stock", false)]
+    public void MerchantStockMustBeAffirmative(string status, bool expected)
+    {
+        Assert.Equal(expected, MerchantBrowser.InStock(status));
+    }
+
+    [Fact]
+    public void DeliveryDateIsSeparateFromFeesAndBoundToSelectedVariant()
+    {
+        var page = new MerchantBrowser.Quote(Url, "Camera Q7 (Blue, 128 GB)", "Deliver to Bengaluru 560034",
+            "FREE delivery Wednesday, 30 December. Details", "₹12,900");
+        var quote = Assert.IsType<DealFinder.Listing>(DealFinder.VerifyPage(page, "Camera Q7"));
+        Assert.Equal(page.Title, quote.Product);
+        Assert.Equal("Wednesday, 30 December", quote.DeliveryEstimate);
+        Assert.Equal(0m, Assert.Single(DealCost.Rank([quote])).Delivery);
+        Assert.Null(DealFinder.VerifyPage(page, "Camera Q7 (Red, 128 GB)"));
+        Assert.Null(DealFinder.VerifyPage(page with
+        {
+            Delivery = "Cannot ship. Delivery tomorrow"
+        }, "Camera Q7"));
+        var conditional = DealFinder.VerifyPage(page with
+        {
+            Delivery = "Free delivery tomorrow only for members"
+        }, "Camera Q7");
+        Assert.Null(conditional?.DeliveryTerms);
+    }
+
+    [Theory]
+    [InlineData("https://www.amazon.in@localhost/dp/ABC1234567")]
+    [InlineData("https://www.amazon.in/checkout")]
+    [InlineData("https://www.flipkart.com/redirect")]
+    [InlineData("https://www.croma.com/login")]
+    public void BrowserRejectsNonProductLinks(string link)
+    {
+        Assert.Null(MerchantBrowser.ProductUrl(link));
+    }
+
+    [Fact]
+    public async Task ScopedSearchAndPriceAloneCannotCreateListing()
+    {
+        object[] events =
+        [
+            new { type = "tool-input-available", toolCallId = "a", toolName = "web_search", input = new { query = "AirPods 4 Bengaluru 560034" } },
+            new { type = "tool-output-available", toolCallId = "a", output = new { results = new[] { Source } } },
+            new { type = "text-delta", delta = JsonSerializer.Serialize(new { listings = new[] { Listing } }) },
+            new { type = "finish", finishReason = "stop" }
+        ];
+        using var reader = new StringReader(string.Join("\n", events.Select(e => "data: " + JsonSerializer.Serialize(e))));
+        Assert.Empty(await DealFinder.Parse(reader, Listing.Product, Today, default));
+    }
+
+    [Fact]
+    public void ConflictingMerchantHitsBlockEvenAnAgentProposedPrice()
+    {
+        var other = Source with
+        {
+            Highlights = ["Available in Bangalore 560034. Price ₹11,900"]
+        };
+        Assert.Empty(DealFinder.Validate([Listing], [Source, other], Listing.Product, Today));
     }
 
     [Fact]
@@ -343,7 +507,7 @@ public class SmartBuyTests
     [Fact]
     public void WaiverCanBeatLowerStickerPriceWithoutCountingCardOffers()
     {
-        var amazon = new DealFinder.Listing("AC", Url, 32999, "Free delivery to Bengaluru", "Installation fee ₹1,499",
+        var amazon = new DealFinder.Listing("AC", Url, 32999, "Free delivery to Bengaluru 560034", "Installation fee ₹1,499",
             "Coupon SAVE500 for extra ₹500 off for everyone", "HDFC credit card ₹5000 off");
         var croma = new DealFinder.Listing("AC", "https://www.croma.com/product/ac", 34000,
             "Delivery included", "Standard installation waived", "Use code DEAL500 for additional ₹500 off for all users");
@@ -386,7 +550,7 @@ public class SmartBuyTests
     {
         var source = Source with
         {
-            Highlights = ["Available in Bengaluru. Buy now ₹12,900. Free delivery with membership. Installation waived on exchange. Coupon SAVE for extra ₹500 off for everyone using select cards. HDFC Bank 10% off on EMI."]
+            Highlights = ["Available in Bengaluru 560034. Buy now ₹12,900. Free delivery with membership. Installation waived on exchange. Coupon SAVE for extra ₹500 off for everyone using select cards. HDFC Bank 10% off on EMI."]
         };
         var listing = Listing with
         {
@@ -410,7 +574,7 @@ public class SmartBuyTests
     {
         var hit = Source with
         {
-            Highlights = ["Available in Bengaluru. Price ₹12,900. Installation fee Rs. 499. Free delivery. Only for members."]
+            Highlights = ["Available in Bengaluru 560034. Price ₹12,900. Installation fee Rs. 499. Free delivery. Only for members."]
         };
         Assert.Empty(DealFinder.Validate([Listing with { Price = 499 }], [hit], "AirPods 4", Today));
         var item = Listing with
@@ -432,8 +596,8 @@ public class SmartBuyTests
             ProductKey = "AIRPODS 4",
             TargetMinor = 1100000,
             Listings = JsonSerializer.Serialize(new[] {
-                Listing with { DeliveryTerms = "Free delivery", InstallationTerms = "No installation required" },
-                Listing with { Url = "https://www.croma.com/apple-airpods-4/p/12345", Price = 13500,
+                Listing with { Area = ShoppingLocation.Current.Label, DeliveryEstimate = "Tomorrow", DeliveryTerms = "Free delivery", InstallationTerms = "No installation required" },
+                Listing with { Area = ShoppingLocation.Current.Label, DeliveryEstimate = "Tomorrow", Url = "https://www.croma.com/apple-airpods-4/p/12345", Price = 13500,
                     DeliveryTerms = "Delivery ₹100", InstallationTerms = "No installation required",
                     Coupon = "Code SAVE for extra ₹500 off for everyone" } })
         };
@@ -491,13 +655,15 @@ public class SmartBuyTests
             var part = json.GetProperty("message").GetProperty("parts")[0];
             Assert.Equal("text", part.GetProperty("type").GetString());
             Assert.Contains("AirPods 4", part.GetProperty("text").GetString());
-            Assert.Contains("deliveryTerms, installationTerms, coupon, bankOffer", part.GetProperty("text").GetString());
+            Assert.Contains("Never report prices or offers", part.GetProperty("text").GetString());
+            Assert.Contains("Delivery PIN 560034", part.GetProperty("text").GetString());
+            Assert.Contains("site:domain", part.GetProperty("text").GetString());
             Assert.Contains("ONLY in Bengaluru (Bangalore)", part.GetProperty("text").GetString());
             Assert.Contains(date, part.GetProperty("text").GetString());
             Assert.False(json.TryGetProperty("history", out _));
             object[] events =
             [
-                new { type = "tool-input-available", toolCallId = "search", toolName = "web_search", input = new { query = "AirPods 4 Bengaluru" } },
+                new { type = "tool-input-available", toolCallId = "search", toolName = "web_search", input = new { query = "AirPods 4 Bengaluru 560034" } },
                 new { type = "tool-output-available", toolCallId = "search", output = new { results = new[] { Source } } },
                 new { type = "start-step" },
                 new { type = "text-delta", delta = JsonSerializer.Serialize(new { listings = new[] { Listing } }) },
@@ -518,7 +684,7 @@ public class SmartBuyTests
         client.DefaultRequestHeaders.Authorization = new("Bearer", "test");
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Sarvam:DealFinderAgentId"] = "owned" }).Build();
         using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
-        var finder = new DealFinder(client, config, cache);
+        var finder = new DealFinder(client, config, cache, new FakeBrowser());
         var owner = Guid.NewGuid();
         var first = await finder.Lookup(owner, "AirPods 4", Today, default, _ => { });
         Assert.Single(first.Listings);
@@ -540,12 +706,12 @@ public class SmartBuyTests
         using var client = new HttpClient(handler) { BaseAddress = new("https://chat.sarvamclaw.sarvam.ai/") };
         client.DefaultRequestHeaders.Authorization = new("Bearer", "test");
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Sarvam:DealFinderAgentId"] = "owned" }).Build();
-        var finder = new DealFinder(client, config);
+        var finder = new DealFinder(client, config, browser: new FakeBrowser());
         if (enabled)
         {
             var listing = Assert.Single(await finder.Find("AirPods 4", Today, default));
             Assert.Equal(Listing.Price, listing.Price);
-            Assert.Equal(Listing.BankOffer, listing.BankOffer);
+            Assert.Null(listing.BankOffer);
             Assert.Equal(3, handler.Calls);
         }
         else

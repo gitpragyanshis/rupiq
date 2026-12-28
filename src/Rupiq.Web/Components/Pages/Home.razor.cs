@@ -182,14 +182,31 @@ public partial class Home
     {
         saveError = "";
         emailCount = defaultEmailCount;
-        dialog = "Simulate email";
+        dialog = "Generate sample emails";
     }
 
-    void OpenCoupons()
+    WishCard[] couponTargets = [];
+    Guid? couponTarget;
+
+    async Task OpenCoupons()
     {
         saveError = "";
         emailCount = 10;
-        dialog = "Simulate coupon emails";
+        couponTarget = null;
+        couponTargets = [];
+        dialog = "Generate sample coupon emails";
+        if (sample)
+        {
+            try
+            {
+                using var client = Clients.CreateClient();
+                couponTargets = await client.GetFromJsonAsync<WishCard[]>("api/wishlist") ?? [];
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                saveError = "Couldn’t load wishlist items. You can still generate a mix of coupons.";
+            }
+        }
     }
 
     void OpenReset()
@@ -200,9 +217,10 @@ public partial class Home
 
     async Task ConfirmSimulation()
     {
-        bool coupons = dialog == "Simulate coupon emails";
+        bool coupons = dialog == "Generate sample coupon emails";
         bool reset = dialog == "Reset sample workspace";
-        if (saving || (!reset && emailCount is < 1 or > 100))
+        bool targeted = coupons && sample && couponTarget.HasValue;
+        if (saving || (!reset && !targeted && emailCount is < 1 or > 100))
         {
             return;
         }
@@ -210,9 +228,9 @@ public partial class Home
         saveError = "";
         try
         {
-            string action = reset ? "reset" : coupons ? $"coupons?count={emailCount}" : $"inbox?count={emailCount}";
+            string action = reset ? "reset" : targeted ? $"wishlist/{couponTarget}/coupon" : coupons ? $"coupons?count={emailCount}" : $"inbox?count={emailCount}";
             int status;
-            if (sample)
+            if (sample && !reset)
             {
                 using var client = Clients.CreateClient();
                 using var response = await client.PostAsync($"api/demo/{action}", null);
@@ -227,7 +245,7 @@ public partial class Home
                 saveError = coupons ? "This sample workspace holds 100 coupons. Choose fewer or reset the sample workspace." : "No email batches left. Reset the sample workspace to start again.";
                 return;
             }
-            if (status != (reset ? 204 : 202))
+            if (status != (reset || targeted ? 204 : 202))
             {
                 saveError = "Couldn’t update the sample workspace. Reload and try again.";
                 return;
@@ -238,7 +256,7 @@ public partial class Home
                 return;
             }
             inboxKey++;
-            openCouponTab = coupons;
+            openCouponTab = coupons && !targeted;
             section = coupons ? "Savings" : "Inbox";
             dialog = "";
         }
@@ -288,6 +306,24 @@ public partial class Home
         offset = 0;
         search = name;
         section = "Transactions";
+    }
+
+    ElementReference sampleTools;
+    bool focusSamples;
+
+    async Task ShowSamples()
+    {
+        await Navigate("Overview");
+        focusSamples = section == "Overview" && error == "";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusSamples && section == "Overview" && !loading && error == "")
+        {
+            focusSamples = false;
+            await sampleTools.FocusAsync();
+        }
     }
 
     bool openCouponTab;

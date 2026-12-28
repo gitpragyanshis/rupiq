@@ -39,7 +39,7 @@ public partial class Inbox
     IEnumerable<InboxMessage> Messages(string tab) => data!.Messages.Where(m => tab == "All" || m.Status == tab);
 
     [Parameter]
-    public EventCallback ConfigureEmails
+    public EventCallback ShowSamples
     {
         get; set;
     }

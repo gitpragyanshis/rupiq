@@ -169,7 +169,9 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
             }
             if (decision.Action == "invalid")
             {
-                return await Reply("Please rephrase the request. I couldn’t validate the requested tools.", language, null, ct);
+                var followUp = await planner.FollowUp(text, language, false, ct);
+                return new ConversationAnswer(language == "auto" ? "en-IN" : language,
+                    new[] { followUp ?? "Request could not be verified." }.ToAsyncEnumerable());
             }
             if (decision.Reads is { } requested)
             {
@@ -197,7 +199,7 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
                 if (prompt == null)
                 {
                     memory.PendingReads = pendingReads;
-                    return await Reply("Which model or price limit should I use?", language, previous, ct);
+                    return await Refine(previous, language, ct);
                 }
                 reads = pendingReads;
                 direct = true;
@@ -216,9 +218,7 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
             else if (previous != null && decision.Action == "unavailable")
             {
                 memory.PendingReads = pendingReads;
-                var question = previous.Models.Length > 0 ? "Which listed model should I compare? Reply with its number."
-                    : previous.Plan?.Question ?? "Which model or feature should I look for?";
-                return await Reply(question, language, previous, ct);
+                return await Refine(previous, language, ct);
             }
         }
         if (prompt == null && reads == null)
@@ -251,7 +251,7 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
                 memory.PendingReads = reads;
                 memory.Shopping = asking;
                 memory.LastKnownCost = null;
-                return new ConversationAnswer(language, new[] { asking.Question }.ToAsyncEnumerable(), true, asking);
+                return new ConversationAnswer(language, new[] { plan.Question }.ToAsyncEnumerable(), true, asking);
             }
             // A short family name can be misclassified as exact. Explicit model selections bypass this step.
             var family = prompt.NeedsDetails && !prompt.Product.Any(char.IsDigit) &&
@@ -287,6 +287,14 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
     internal async Task<ConversationAnswer> Present(ReadPlan reads, ReadTools.Result output, ShoppingPrompt? prompt,
         SpendingContext memory, string language, CancellationToken ct)
     {
+        if (output.OfferBrowse && prompt != null &&
+            await planner.FollowUp(prompt.Product, "en-IN", true, ct) is { } question)
+        {
+            output = output with
+            {
+                Summary = output.Summary + " " + question
+            };
+        }
         memory.LastKnownCost = output.Cost;
         memory.Shopping = prompt == null ? null : prompt with
         {
@@ -313,16 +321,16 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
                 var translated = await languages.Translate(summary, "en-IN", language, ct);
                 // Translation can drop a whole line of a compound answer. Retry each
                 // section independently, retaining the original if any figures change.
-                if (!SameFigures(summary, translated) && summary.Split('\n') is { Length: > 1 and <= 5 } sections)
+                if (!LanguageService.SameFigures(summary, translated) && summary.Split('\n') is { Length: > 1 and <= 5 } sections)
                 {
                     var localized = await Task.WhenAll(sections.Select(section =>
                         languages.Translate(section, "en-IN", language, ct)));
-                    if (sections.Zip(localized).All(pair => SameFigures(pair.First, pair.Second)))
+                    if (sections.Zip(localized).All(pair => LanguageService.SameFigures(pair.First, pair.Second)))
                     {
                         translated = string.Join("\n", localized);
                     }
                 }
-                if (SameFigures(summary, translated))
+                if (LanguageService.SameFigures(summary, translated))
                 {
                     summary = translated;
                 }
@@ -340,13 +348,6 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
         // Speak the concise summary only. Source links and conditional terms remain verbatim in the transcript.
         var answer = output.Details.Length == 0 ? summary : SpeechRequest.WithEvidence(summary, output.Details);
         return new(language, new[] { answer }.ToAsyncEnumerable(), shopping, prompt);
-    }
-
-    internal static bool SameFigures(string original, string translated)
-    {
-        static IEnumerable<string> Figures(string value) =>
-            Regex.Matches(InboxText.NormalizeDigits(value), @"[0-9]+(?:[.,][0-9]+)*").Select(m => m.Value);
-        return Figures(original).SequenceEqual(Figures(translated));
     }
 
     private static string Limit(decimal value) => " under ₹" + value.ToString("0.##", CultureInfo.InvariantCulture);
@@ -373,6 +374,14 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
         return query == null ? null : ShoppingPrompt.Parse("Smart Buy: " + query);
     }
 
+    private async Task<ConversationAnswer> Refine(ShoppingPrompt previous, string language, CancellationToken ct)
+    {
+        var locale = language == "auto" ? "en-IN" : language;
+        var question = previous.Plan?.Question ??
+            await planner.FollowUp(previous.Product, locale, false, ct) ?? "Product selection required.";
+        return new(locale, new[] { question }.ToAsyncEnumerable(), true, previous);
+    }
+
     private async Task<ConversationAnswer> Reply(string text, string language, ShoppingPrompt? prompt, CancellationToken ct)
     {
         // Translate only prose. Keep merchant evidence, prices, links and conditions verbatim.
@@ -380,11 +389,18 @@ internal sealed class ConversationFlow(ConversationPlanner planner, ShoppingInte
         if (language is not ("auto" or "en-IN") && languages.Enabled)
         {
             var facts = headline.Any(char.IsDigit) || headline.Contains('₹') || headline.Contains("http");
-            var intro = facts ? "Here are the results. Check the details below." : headline;
+            if (facts)
+            {
+                return new("en-IN", new[] { text }.ToAsyncEnumerable(), true, prompt);
+            }
             try
             {
-                var translated = await languages.Translate(intro, "en-IN", language, ct);
-                text = translated + (facts ? "\n" + text : text[headline.Length..]);
+                var translated = await languages.Translate(headline, "en-IN", language, ct);
+                if (!LanguageService.SameFigures(headline, translated))
+                {
+                    throw new InvalidDataException();
+                }
+                text = translated + text[headline.Length..];
             }
             catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or InvalidDataException or System.Text.Json.JsonException or OperationCanceledException)
             {

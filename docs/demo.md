@@ -8,8 +8,8 @@ Open the shared demo link and look for **Sample data only**. Each guest starts w
 
 ### Reviewer walkthrough
 
-1. **Choose Try live demo on Overview.** This fills an empty guest workspace with three months of spending at ₹50,000 per full month. Open a new Chat, choose Odia and select **Ask monthly total**. Compare with Overview and repeat in Hindi in a fresh chat. For custom data, choose **Generate history**, select 3 or 6 months, set monthly spending and choose a preset or randomize the percentages. Adjust the five categories to total 100%. The current month is prorated. Clearing or replacing history preserves manual, receipt and inbox transactions. Open **Chat**. Ask “What did I buy from BigBasket?” Then ask “What about the last three months?” Rupiq keeps the merchant and changes the date range. Try **Listen** or **Voice** if enabled.
-2. **Choose Trace a payment on Overview** for a 50-message batch, or choose **Simulate email** to customize it. Enter 1–100 emails and select **Start simulation**. The default batch contains 50 emails, including 10 financial messages. Look for regional-language receipts, a utility bill, simulated handwritten receipts and a bank statement. Check **Skipped** to see why promotions and login codes stayed out of your expenses.
+1. **Choose Try live demo on Overview.** This fills an empty guest workspace with three months of spending at ₹50,000 per full month. Open a new Chat, choose Odia and select **Ask monthly total**. Compare with Overview and repeat in Hindi in a fresh chat. For custom data, choose **Overview → Spending history**, select 3 or 6 months, set monthly spending and choose a preset or randomize the percentages. Adjust the five categories to total 100%. The current month is prorated. Clearing or replacing history preserves manual, receipt and inbox transactions. Open **Chat**. Ask “What did I buy from BigBasket?” Then ask “What about the last three months?” Rupiq keeps the merchant and changes the date range. Try **Listen** or **Voice** if enabled.
+2. **Choose Trace a payment on Overview** for a 50-message batch, or choose **Emails & receipts** to customize it. Enter 1–100 emails and select **Generate sample emails**. The default batch contains 50 emails, including 10 financial messages. Look for regional-language receipts, a utility bill, simulated handwritten receipts and a bank statement. Check **Skipped** to see why promotions and login codes stayed out of your expenses.
 3. **Follow one café payment.** In **Extracted**, compare the café receipt, UPI confirmation and bank statement entry. They describe the same purchase. Look for **Linked to existing expense** and the inbox summary showing how much was added and how many entries were linked. Expand the group in **All** to see the source subjects and amounts. Amounts vary by batch. For example, three confirmed ₹289.25 records tied to one expense should show ₹578.50 excluded from additional spending. If fewer records appear, check **Needs review** before comparing.
 4. **Check Needs review.** If a message is uncertain, inspect the original before processing it. For a receipt image, choose **Review receipt** and verify the extracted details directly in the email before saving.
 5. **Test duplicate confirmation.** Once the café payment is recorded, note its amount and date. In **Add expense**, enter the same merchant, amount and date. When **Already recorded?** appears, choose **Link** for the café purchase. Check **Transactions** to verify there is still just one expense.
@@ -42,11 +42,11 @@ Matching happens at the **purchase** level. If a bank statement recorded the tot
 
 ### Start over
 
-The web app stores a protected HTTP-only guest cookie. Refreshing keeps the workspace. **Reset sample workspace** asks for confirmation, then starts an empty sample workspace with a fresh email batch allowance. Personal data stays intact. Guests expire after 24 hours. While the demo API runs, a worker checks for expired guests every minute and removes their blobs, inbox, sources and ledger. Stopping Aspire preserves Docker volumes. Personal mode remains local and separate.
+The web app stores a protected HTTP-only guest cookie. Refreshing keeps the workspace. **Reset sample workspace** on Overview asks for confirmation, then starts an empty sample workspace with a fresh email batch allowance. Personal data stays intact. Guests expire after 24 hours. While the demo API runs, a worker checks for expired guests every minute and removes their blobs, inbox, sources and ledger. Stopping Aspire preserves Docker volumes. Personal mode remains local and separate.
 
 ### Smart Buy and coupon emails
 
-Choose **Simulate coupon emails** on Overview or Savings. Pick 1–100 messages and confirm. Each workspace can queue up to 100 promotional emails independently of the transaction inbox batch limit. Scanning uses Sarvam credits. Savings refreshes while emails are processing. A coupon is saved only after Prism selects the merchant, code, percentage, minimum order, cap and expiration date and Rupiq verifies them against the email. These messages never add expenses. The simulator uses local templates and does not connect to a mailbox.
+Choose **Overview → Coupon emails**. Pick 1–100 messages and confirm. Each workspace can queue up to 100 promotional emails independently of the transaction inbox batch limit. Scanning uses Sarvam credits. Savings refreshes while emails are processing. A coupon is saved only after Prism selects the merchant, code, percentage, minimum order, cap and expiration date and Rupiq verifies them against the email. These messages never add expenses. The simulator uses local templates and does not connect to a mailbox.
 
 **Savings** ranks offers by recent merchant and category purchases, typical eligible savings, expiry and code. Expand the original email to review the conditions. **Mark used** removes a coupon from recommendations. **Reset sample workspace** clears the guest ledger, including its coupons. Personal workspaces never use sample codes.
 
@@ -65,7 +65,7 @@ Smart Buy can ask one feature question before searching. Choose a feature or ski
 1. In **Chat**, send `/smartbuy Apple AirPods 4`. Choose **Add to wishlist** within an hour of the search and enter your target price in rupees. Saving the same product again updates its target.
 2. Open **Savings → Wishlist**. Each visit checks active coupon emails in this workspace against the saved merchants and prices. The best matching code replaces any public coupon in the estimate. Unknown fees stay visible. The target indicator uses only complete public totals.
 3. Choose **Refresh prices** to run a new Bengaluru search. Refreshes are manual and may consume Sarvam credits. A failed search keeps the last successful price and timestamp.
-4. In a sample workspace, choose **Simulate matching coupon** to generate a sample email for the leading merchant. Without a verified listing, the demo illustrates a hypothetical Amazon order at your target price. No live price is assumed. Check **Inbox** or **Savings → Coupons** to inspect the email. Mark the coupon used to remove it from matching.
+4. In a sample workspace, open **Overview → Coupon emails** and select your wishlist item to generate a sample email for the leading merchant. Without a verified listing, the demo illustrates a hypothetical Amazon order at your target price. No live price is assumed. Check **Inbox** or **Savings → Coupons** to inspect the email. Mark the coupon used to remove it from matching.
 
 Wishlist items belong to the current workspace. Resetting a sample workspace clears its wishlist. Simulations never access a mailbox or create expenses.
 
@@ -73,7 +73,7 @@ Wishlist items belong to the current workspace. Resetting a sample workspace cle
 
 Install Python 3, curl and [cloudflared](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) on your PATH. On macOS, `brew install cloudflared` installs the tunnel client.
 
-1. In terminal 1, run `make run`. Wait for **web** and **api** to become healthy in Aspire. Try **Generate history** and check for **Sample data only**.
+1. In terminal 1, run `make run`. Wait for **web** and **api** to become healthy in Aspire. Try **Overview → Spending history** and check for **Sample data only**.
 2. In terminal 2, run `make share` from the repository root. Leave both terminals open.
 3. Copy the generated `https://…trycloudflare.com` URL from terminal 2. Each launch creates a new temporary address.
 4. Press Ctrl+C in terminal 2 to stop sharing.

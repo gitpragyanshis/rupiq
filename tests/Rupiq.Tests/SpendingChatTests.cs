@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Text.Json;
 using Rupiq.AI.Workflows;
 using Rupiq.Contracts;
@@ -27,6 +28,13 @@ public class SpendingChatTests
         public List<JsonElement> Bodies { get; } = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            if (request.RequestUri!.AbsoluteUri == "https://api.sarvam.ai/translate")
+            {
+                var label = await request.Content!.ReadFromJsonAsync<JsonElement>(ct);
+                Assert.Equal("sarvam-translate:v1", label.GetProperty("model").GetString());
+                Assert.DoesNotContain("₹", label.GetProperty("input").GetString());
+                return new HttpResponseMessage { Content = JsonContent.Create(new { translated_text = "ଏ ମାସରେ ଖର୍ଚ୍ଚ" }) };
+            }
             Assert.Equal("https://api.sarvam.ai/v2/chat/completions", request.RequestUri!.AbsoluteUri);
             Bodies.Add(JsonSerializer.Deserialize<JsonElement>(await request.Content!.ReadAsStringAsync(ct)));
             var call = new
@@ -109,7 +117,7 @@ public class SpendingChatTests
     {
         using var handler = new FakeProvider(name, args);
         using var client = Client(handler);
-        var result = await new SpendingChat(client).Reply(new("Show my plan", []), Tools, default).SingleAsync();
+        var result = await new SpendingChat(client).Reply(new("Show my plan 60000 12 12000 120 20", []), Tools, default).SingleAsync();
         Assert.Contains(expected, result);
         Assert.Equal("sarvam-105b", Assert.Single(handler.Bodies).GetProperty("model").GetString());
     }
@@ -158,6 +166,15 @@ public class SpendingChatTests
         var body = Assert.Single(handler.Bodies);
         Assert.Equal("sarvam-105b", body.GetProperty("model").GetString());
         Assert.DoesNotContain("Coffee", body.GetProperty("messages").ToString());
+    }
+
+    [Fact]
+    public async Task RejectsAnInventedBudget()
+    {
+        using var handler = new FakeProvider("budget", """{"rupees":"50000","category":"Dining","merchant":""}""");
+        using var http = Client(handler);
+        var answer = await new SpendingChat(http).Reply(new("Show my plan", []), Tools, default).SingleAsync();
+        Assert.Equal(SpendingTools.Clarify, answer);
     }
 
     [Fact]
@@ -253,7 +270,7 @@ public class SpendingChatTests
         using var client = Client(handler);
         var tools = Tools;
         var chat = new SpendingChat(client);
-        await chat.Localized(new("Hi", [], Language: "od-IN"), tools, default);
+        tools.ReplyLanguage = "od-IN";
         await chat.Reply(Request, tools, default, "କେମିତି ସଞ୍ଚୟ କରିବି?").ToListAsync();
         var messages = handler.Bodies.Last().GetProperty("messages");
         var system = messages[0].GetProperty("content").GetString();

@@ -73,15 +73,7 @@ public sealed partial class SpendingTools
     private static string MerchantKey(string text)
     {
         var key = Regex.Replace(text.Normalize().ToLowerInvariant(), @"[^\p{L}\p{M}\p{Nd}]", "");
-        return key switch
-        {
-            "ସାହୁଷ୍ଟୋର" or "sahoostore" => "sahustore",
-            "ಶ್ರೀಅಂಗಡಿ" or "shreeangadi" => "sriangadi",
-            "शर्माकिराना" => "sharmakirana",
-            "లక్ష్మిస్టోర్స్" or "laxmistores" => "lakshmistores",
-            "அமுதம்" => "amudham",
-            _ => key
-        };
+        return key;
     }
 
     private static bool Matches(string value, string query)
@@ -130,7 +122,7 @@ public sealed partial class SpendingTools
         var filter = reuse ? Memory.Filter : null;
         if (reuse && filter == null)
         {
-            return "Which spending category or merchant should I use?";
+            return await MissingInput("spending category or merchant", "", ct);
         }
         var from = filter?.From ?? new DateOnly(today.Year, today.Month, 1);
         var through = filter?.Through ?? today;
@@ -207,15 +199,15 @@ public sealed partial class SpendingTools
         Memory.Goal = target;
         if (target.Price == 0)
         {
-            return Render(target.Months == 0 ? "What is the price and how many months do you have to save?" : "What is the price?", target.Name);
+            return await MissingInput(target.Months == 0 ? "purchase price and months to save" : "purchase price", target.Name, ct);
         }
         if (target.Price <= target.Saved)
         {
-            return Render("Your savings already cover this goal.", target.Name);
+            return Render("Goal funded", $"{target.Name} · {Money(target.Saved)} / {Money(target.Price)}");
         }
         if (target.Months == 0)
         {
-            return Render("How many months do you have to save? Include any amount already saved.", $"{target.Name} · {Money(target.Price)}");
+            return await MissingInput("months to save and optional amount already saved", $"{target.Name} · {Money(target.Price)}", ct);
         }
         var remaining = target.Price - target.Saved;
         var monthly = (remaining + target.Months - 1) / target.Months;

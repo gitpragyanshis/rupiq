@@ -29,16 +29,19 @@
         {
             <div class="demo-notice" data-sample>
                 <span><strong>Sample data only</strong> · Expires after 24 hours</span>
-                <button class="link" @onclick="OpenReset">Reset sample workspace</button>
+                @if (section == "Overview")
+                {
+                    <button class="link" @onclick="OpenReset">Reset sample workspace</button>
+                }
             </div>
         }
         @if (section == "Inbox")
         {
-            <Inbox @key="inboxKey" ConfigureEmails="OpenEmails" Categories="Categories" Today="today" Ask="Discuss" />
+            <Inbox @key="inboxKey" ShowSamples="ShowSamples" Categories="Categories" Today="today" Ask="Discuss" />
         }
         else if (section == "Savings")
         {
-            <Savings @key="inboxKey" OpenCouponsFirst="openCouponTab" Sample="sample" Simulate="OpenCoupons" Chat='() => Navigate("Chat")' />
+            <Savings @key="inboxKey" OpenCouponsFirst="openCouponTab" Sample="sample" ShowSamples="ShowSamples" Chat='() => Navigate("Chat")' />
         }
         else if (section == "Chat")
         {
@@ -68,16 +71,16 @@
                             @if (!hasHistory && expenses.Count == 0)
                             {
                                 <strong>Explore three months of spending</strong>
-                                <span>Start with a ₹50,000 monthly sample budget. No bank or mailbox access needed.</span>
+                                <span>The demo generates spending history with a ₹50,000 monthly budget. Add sample emails and coupons below.</span>
                             }
                             else
                             {
                                 <strong>Follow the money</strong>
-                                <span>Ask for this month’s total in Chat. Then simulate 50 emails to trace a café purchase across three records.</span>
+                                <span>Ask for this month’s total in Chat. Then generate sample emails to trace a café purchase across three records.</span>
                             }
                             @if (tourError)
                             {
-                                <span role="alert">Couldn’t generate samples. Retry or use Generate history below.</span>
+                                <span role="alert">Couldn’t generate samples. Retry or choose Spending history below.</span>
                             }
                         </div>
                         @if (!hasHistory && expenses.Count == 0)
@@ -94,45 +97,47 @@
                     </section>
                 }
                 <MoneyTools Ask="PrepareQuestion" Through="month.AddDays(LastDay - 1)" Expenses="expenses" />
-                <div class="simulation" role="group" aria-label="Sample data tools">
+                <section @ref="sampleTools" tabindex="-1" class="simulation" aria-labelledby="simulation-title">
+                    <h2 id="simulation-title">Generate sample data</h2>
+                    <p>Choose what to create in the sample workspace. No bank or inbox access needed.</p>
                     <div class="simulation-actions">
                         <button @onclick="OpenEmails">
                             <span class="sim-icon"><Glyph Name="Inbox" /></span>
-                            <span>Simulate email<small>Review bills and statements</small></span>
+                            <span>Emails &amp; receipts<small>Sample bills, receipts and bank statements</small></span>
                         </button>
                         <button @onclick="OpenCoupons">
                             <span class="sim-icon"><Glyph Name="Savings" /></span>
-                            <span>Simulate coupon emails<small>Find offers for your wishlist</small></span>
+                            <span>Coupon emails<small>Demo offers to try with your wishlist</small></span>
                         </button>
                         <button type="button" @onclick='() => dialog = "History"'>
                             <span class="sim-icon"><Glyph Name="Calendar" /></span>
-                            <span>Generate history<small>Customize 3 or 6 months of spending</small></span>
+                            <span>Spending history<small>3 or 6 months of sample expenses</small></span>
                         </button>
                     </div>
-                    @if (!sample || hasHistory || Total > 0)
-                    {
-                        <div class="simulation-note">
-                            @if (!sample)
-                            {
-                                <span>Sample data stays separate from personal expenses.</span>
-                                <button class="link" @onclick="OpenReset">Reset sample workspace</button>
-                            }
-                            else if (Groups.FirstOrDefault() is { AmountMinor: > 0 } top)
-                            {
-                                <span><strong>@top.Name</strong> leads in @MonthName at @Money(top.AmountMinor).
-                                    @if (Previous > 0)
-                                    {
-                                        <span>Total spending is @Money(Math.Abs(Total - Previous)) @(Total >= Previous ? "above" : "below") the same period last month.</span>
-                                    }
-                                </span>
-                            }
-                            @if (hasHistory)
-                            {
-                                <button class="link" disabled="@saving" @onclick="ClearHistory">Clear generated history</button>
-                            }
-                        </div>
-                    }
-                </div>
+                </section>
+                @if (!sample || hasHistory || Total > 0)
+                {
+                    <div class="simulation-note">
+                        @if (!sample)
+                        {
+                            <span>Sample data stays separate from personal expenses.</span>
+                            <button class="link" @onclick="OpenReset">Reset sample workspace</button>
+                        }
+                        else if (Groups.FirstOrDefault() is { AmountMinor: > 0 } top)
+                        {
+                            <span><strong>@top.Name</strong> leads in @MonthName at @Money(top.AmountMinor).
+                                @if (Previous > 0)
+                                {
+                                    <span>Total spending is @Money(Math.Abs(Total - Previous)) @(Total >= Previous ? "above" : "below") the same period last month.</span>
+                                }
+                            </span>
+                        }
+                        @if (hasHistory)
+                        {
+                            <button class="link" disabled="@saving" @onclick="ClearHistory">Clear generated history</button>
+                        }
+                    </div>
+                }
             }
             <div class="panels">
                 @if (section == "Overview")
@@ -248,7 +253,7 @@
 {
     <HistoryDialog Categories="Categories" Closed='() => dialog = ""' Generated="HistoryChanged" />
 }
-else if (dialog is "Simulate email" or "Simulate coupon emails" or "Reset sample workspace")
+else if (dialog is "Generate sample emails" or "Generate sample coupon emails" or "Reset sample workspace")
 {
     <div class="overlay" @onkeydown="OnDialogKeyDown">
         <section role="dialog" aria-modal="true" aria-label="@dialog">
@@ -256,16 +261,31 @@ else if (dialog is "Simulate email" or "Simulate coupon emails" or "Reset sample
             <form @onsubmit="ConfirmSimulation" @onsubmit:preventDefault>
                 @if (dialog != "Reset sample workspace")
                 {
-                    <label>Number of emails
-                        <input autofocus required type="number" min="1" max="100" @bind="emailCount" />
-                    </label>
-                    @if (dialog == "Simulate coupon emails")
+                    @if (dialog == "Generate sample coupon emails" && couponTargets.Length > 0)
                     {
-                        <small>Sarvam reads each sample email and extracts the offer. Scans use credits. Unverified messages stay in Inbox for review.</small>
+                        <label>Coupon emails
+                            <select @bind="couponTarget">
+                                <option value="">A mix of merchants</option>
+                                @foreach (var wish in couponTargets)
+                                {
+                                    <option value="@wish.Id">One email for @wish.Product</option>
+                                }
+                            </select>
+                        </label>
+                    }
+                    @if (dialog != "Generate sample coupon emails" || couponTarget == null)
+                    {
+                        <label>Number of sample emails
+                            <input autofocus required type="number" min="1" max="100" @bind="emailCount" />
+                        </label>
+                    }
+                    @if (dialog == "Generate sample coupon emails")
+                    {
+                        <small>Rupiq creates fictional coupon emails for the sample workspace. Sarvam scans them using credits. Check Savings for demo offers and Inbox for messages that need review.</small>
                     }
                     else
                     {
-                        <small>Choose 1–100 sample emails. Each run uses one batch. Sarvam checks every message and may use credits. Your real inbox stays private.</small>
+                        <small>Rupiq creates 1–100 emails in the sample Inbox. Depending on batch size, they can include receipt images and bank statements. Each run uses one batch and may use Sarvam credits.</small>
                     }
                 }
                 else
@@ -278,7 +298,7 @@ else if (dialog is "Simulate email" or "Simulate coupon emails" or "Reset sample
                 }
                 <div class="bar">
                     <button type="button" disabled="@saving" @onclick='() => dialog = ""'>Cancel</button>
-                    <button class="primary" type="submit" disabled="@saving">@(saving ? "Working…" : dialog == "Reset sample workspace" ? "Reset workspace" : "Start simulation")</button>
+                    <button class="primary" type="submit" disabled="@saving">@(saving ? "Working…" : dialog == "Reset sample workspace" ? "Reset workspace" : "Generate sample emails")</button>
                 </div>
             </form>
         </section>

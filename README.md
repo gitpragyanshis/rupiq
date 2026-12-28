@@ -1,151 +1,128 @@
 # Rupiq
 
-**Ask where your money went. Decide what to buy next. In your language.**
+**One payment. Three records. One expense.**
 
-A café receipt, a UPI confirmation and a bank statement can all describe the same ₹289.25 payment. Rupiq connects those records, counts the purchase once and lets you ask about it by voice. Before your next purchase, it can check saved coupons and compare local offers against your spending.
+Rupiq is a multilingual personal finance assistant for people who pay by UPI, keep paper receipts and get bills in more than one language. It connects the records behind a purchase, explains what changed this month and helps you decide what you can afford next.
 
-[Try the demo](#try-the-demo) · [Sarvam AI](#where-sarvam-ai-fits) · [Architecture](#architecture) · [Run locally](#run-locally) · [Documentation](docs/README.md)
+[Try the demo](#try-the-demo) · [Live results](#what-we-verified) · [How it works](#how-it-works) · [Run locally](#run-locally) · [Beyond the hackathon](#beyond-the-hackathon)
 
-![Rupiq Overview showing ₹41,935 in sample spending, the previous month’s trend and a category breakdown](docs/screenshots/dashboard.png)
+In a live demo, a café receipt, a UPI confirmation and a bank statement each showed **₹320.25**. Adding all three would put **₹960.75** on the dashboard. Rupiq recorded ₹320.25 once and linked the other two records. You can open each source and see why ₹640.50 was excluded.
 
-*Sample workspace on the running app. The screenshots below use synthetic transactions and emails.*
+![Inbox showing the three Mango Leaf Cafe records, one recorded expense and two linked sources](docs/screenshots/reconciliation.png)
+
+*Personal Finance · 23 chat languages · 11 spoken reply languages · Built with Sarvam AI*
 
 ## Try the demo
 
-Open the temporary link supplied by the presenter, or [run locally](#run-locally). Look for **Sample data only** before exploring. Each guest starts with an empty workspace that expires after 24 hours. No mailbox login is required.
+Open the presenter’s demo link or [run locally](#run-locally). Look for **Sample data only**. A guest workspace lasts 24 hours. The emails, documents, coupon codes and spending history are synthetic. The configured Sarvam APIs process them live. No bank or mailbox sign-in is needed.
 
-| Step | Try this | What to look for |
-| --- | --- | --- |
-| 1 · Explore | On **Overview**, choose **Try live demo** for three months of synthetic spending. | Compare two months and see which category drives the savings tip. |
-| 2 · Ask | In a new **Chat**, choose English, Hindi, Odia or Hinglish and select **Ask monthly total**. | Check the answer against Overview. Select **Voice** to continue hands-free. |
-| 3 · Find offers | On **Overview**, simulate three coupon emails. Once processed, open **Savings → Coupons**. | Each card explains how your purchase history affects its ranking. Open the original email to check the terms. |
-| 4 · Compare | In **Chat**, try `/smartbuy Apple AirPods 4`. Choose a variant if asked, then **Add to wishlist** and enter a target price. | In **Savings → Wishlist**, refresh prices manually or try **Simulate matching coupon**. |
+**Start on Overview → Generate sample data.** Each generator opens a form before it creates anything.
 
-For the reconciliation demo, [follow a café payment through the inbox](docs/demo.md#reviewer-walkthrough). The simulator supplies the emails and attachments. Sarvam processes them using the configured API key. Simulations stay separate from the personal ledger.
-
-### Check spending, plan a purchase and log expenses
-
-- Open **Money Doctor** on Overview after loading sample history. It compares the same number of days in both months, flags possible recurring costs and shows the transactions behind each category. Pick a category and adjust the percentage to model a possible cut. The estimate rounds down to whole paise. Totals include every recorded day, even when the previous month was shorter.
-- Open **Can I afford it?** and enter Phone, ₹42,000 available, ₹12,000 in bills, ₹8,500 for other essentials, ₹5,000 protected savings and ₹25,000 price. The shortfall is ₹8,500. Choose **Compare within budget** to review a Smart Buy draft capped at ₹16,500, or **Plan savings** to draft a goal. The form resets when you leave Overview.
-- With Sarvam configured, choose **Chat → Log expenses by voice or text**. Select Odia, tap the composer microphone and say “ଚା ପାଇଁ ୫୦ ଟଙ୍କା ଆଉ ପେଟ୍ରୋଲ ପାଇଁ ୫୦୦ ଟଙ୍କା ଖର୍ଚ୍ଚ କଲି।” Check the digits in the transcript and send it. Review the suggested categories, then send “ପେଟ୍ରୋଲ ୪୫୦” to correct the amount. Check the revised ₹500 total and select **Read back**. **Confirm and save** writes the whole list. A potential duplicate blocks the entire batch. Cancel discards the draft. The separate hands-free call remains read-only.
-
-Voice drafts are for today only. Saaras transcribes audio and Sarvam 105B proposes labels and categories. Rupiq verifies the amounts against the transcript in order, assigns the date locally and applies corrections only when one exact item and one amount match. Enter digits manually if speech recognition spells out numbers. Use **Add expense** for other dates.
-
-### Ask by text or voice
-
-<table>
-<tr>
-<td width="72%"><img src="docs/screenshots/answer.png" alt="Hindi chat reporting the same ₹41,935 monthly total as Overview and an estimated saving from reducing dining by 10%"></td>
-<td width="28%"><img src="docs/screenshots/call.png" alt="Rupiq Voice with automatic language detection and the Start conversation button"></td>
-</tr>
-</table>
-
-The Hindi question asks for this month’s total. The answer matches the dashboard and suggests a concrete change. Reducing ₹8,387 of dining expenses by 10% would save **₹838.70**.
-
-### See why a coupon matters
-
-![Three simulated offers in Savings with minimum spends, caps, expiry dates, average purchases and estimated savings](docs/screenshots/coupons.png)
-
-In this sample, a 15% Swiggy coupon has a ₹299 minimum and a ₹150 cap. Ask **“Coupons for Swiggy ₹800”** and the eligible discount is ₹120. The estimated saving on the card uses past orders, so it can differ from the calculation for this order.
-
-## What we tested
-
-The latest local run passed all 330 tests, including seven PostgreSQL integration cases. To include those cases, set `RUPIQ_TEST_POSTGRES` to the connection string for an isolated, migrated test database with pgvector before running `dotnet test tests/Rupiq.Tests`. The tests simulate AI responses. Live extraction accuracy can vary.
-
-| Selected test suites | Passing cases | What to check |
-| --- | ---: | --- |
-| ReconciliationChainTests and InboxEvidenceTests | 4 | Reference conflicts, ambiguous purchases and grouping by confirmed expense ID |
-| HistoryTests | 3 | Generated spending and current-month proration |
-| MultilingualInboxTests | 31 | Multilingual inbox examples |
-| ChatLanguageTests | 34 | Language handling in conversation |
-
-For a live check, [trace a sample payment](docs/demo.md#reviewer-walkthrough) and compare the current month’s dashboard total against fresh chats in different languages before changing the ledger.
-
-## Where Sarvam AI fits
-
-Rupiq supports **23 chat languages** and **11 spoken reply languages**. Text and voice share the same conversation and read-only tools. Expense entry uses a separate review and confirmation step.
-
-| Sarvam capability | What it does in Rupiq |
+| Try this | See the result |
 | --- | --- |
-| **Sarvam 105B** | Interprets follow-ups, asks for missing details, selects tools and maps shopping requests to relevant coupon merchants. |
-| **Prism** | Classifies inbox messages and extracts payment or coupon details from text. [See an extracted receipt](docs/demo.md#inside-the-sample-inbox). |
-| **Document AI** | Reads uploaded bills and attached documents for review and reconciliation. |
-| **Saaras** | Transcribes spoken questions and supports language detection. |
-| **Sarvam Translate** | Localizes replies while Rupiq checks the figures against the original. |
-| **Bulbul** | Reads the concise answer aloud. Detailed evidence stays in the transcript. |
-| **Cowork** | Runs a private web-search agent for current Bengaluru listings, delivery, installation and offers. [Configure the agent](docs/smart-buy.md). |
+| **Spending history** → choose 3 or 6 months | Open **Money Doctor**. Compare the same days across months, inspect the largest increase and try a 10% reduction. |
+| **Emails & receipts** → generate 50 emails | In **Inbox**, expand **Mango Leaf Cafe**. Follow the payment across three records. Open **Needs review** and compare a handwritten receipt with the suggested amount before saving. |
+| **Coupon emails** → generate 3 emails | In **Savings → Coupons**, open **Original email**. Check the code, minimum order, discount cap and expiry against the source. |
+| **Chat** → ask “इस महीने मैंने कितना खर्च किया?” | Compare the spoken or written answer with the monthly total on Overview. Ask a follow-up about a category. |
 
-## Architecture
+Processing runs in the background. Amounts vary by run. If a scan is uncertain, the message stays in **Needs review**. [Full walkthrough and sample workspace controls](docs/demo.md)
 
-Aspire starts the Blazor web app, ASP.NET Core API, PostgreSQL and Azurite. The API hosts the Orleans grains and [background workers](docs/architecture.md#background-processing). Chat and voice share a separate request path.
+## Can I afford it?
 
-### From a question to a verified answer
+A ₹42,000 balance can make a ₹25,000 phone look affordable. Set aside ₹12,000 for bills, ₹8,500 for essentials and ₹5,000 for savings. That leaves **₹16,500 to spend** and an **₹8,500 shortfall**.
 
-> Compare AirPods 4 offers, check my coupons, show my wishlist and tell me how this purchase would affect my spending this month.
+**Compare within budget** drafts `/smartbuy Phone under ₹16500` for review. Only the item and spending limit go into that draft. **Plan savings** helps you explore waiting instead.
 
-The [Microsoft Agent Framework workflow](src/Rupiq.Api/Workflows/ConversationWorkflow.cs) validates the plan and runs independent reads in parallel. For a slower web search, chat can show local results first. Voice displays the preview as a caption and speaks the final summary.
+![Money Doctor models a 10% grocery reduction alongside an affordability check for a phone](docs/screenshots/money-tools.png)
 
-```mermaid
-flowchart TD
-    Text[Chat] --> Plan[Sarvam 105B planner]
-    Voice[Voice via Saaras] --> Plan
-    Plan -->|Missing detail| Ask[Ask a follow-up]
-    Plan -->|Validated reads| Fork{Run requested branches}
-    Fork --> Products[Search products via Cowork]
-    Fork --> Coupons[Read saved coupons]
-    Fork --> Wishes[Read wishlist]
-    Fork --> History[Read spending history]
-    Products & Coupons & Wishes & History --> Join[Combine evidence]
-    Join --> Calculate[Compare offers and compute spending impact]
-    Calculate --> Answer[Chat reply and optional Bulbul audio]
-```
+### From a budget to a shopping decision
 
-**What counts as a price?** Rupiq checks the product, merchant, source evidence and Bengaluru availability. It adds verified delivery and installation costs and subtracts at most one qualifying public coupon. Unknown fees remain visible. Bank, EMI, exchange and membership deals stay separate. An incomplete cost cannot enter the spending projection.
+1. In Chat, try `/smartbuy Apple AirPods 4`. Choose a model if asked. Sarvam Cowork finds merchant links. Rupiq opens product pages in isolated Chrome sessions and checks the configured delivery PIN, product, stock, price and delivery estimate.
+2. Choose **Add to wishlist** and set a target. In the sample workspace, return to **Overview → Coupon emails** and select that wishlist item to generate one matching offer.
+3. Open **Savings → Wishlist**. Compare the target, last verified price and eligible coupon. If there is no verified listing, the sample coupon illustrates a purchase at your target price. It cannot establish a market price.
 
-Verified listings are cached for ten minutes per workspace, agent, city, product and date. Manual wishlist refresh bypasses the cache. [Explore the five tools and Aspire traces](docs/chat.md#conversation-agents-and-read-only-tools).
+A search snippet cannot establish delivery. A blocked page or missing PIN confirmation leaves the price unverified. Unknown fees stay visible and incomplete totals stay out of spending projections. [Smart Buy setup and limitations](docs/smart-buy.md)
 
-### From multiple records to one expense
+<details>
+<summary><strong>Why the biggest percentage discount may not save you the most</strong></summary>
+
+Rupiq ranks coupons using recent purchases, minimum spends, caps and expiry. In this sample, the Swiggy card estimates savings from past orders. For a specific ₹800 order, 15% gives ₹120 off because the order clears the ₹299 minimum and the discount is below the ₹150 cap.
+
+![Four sample coupons in Savings with original emails, limits and estimated savings](docs/screenshots/coupons.png)
+
+</details>
+
+### Log an expense in your own words
+
+In **Chat → Log expenses by voice or text**, select Odia and try “ଚା ପାଇଁ ୫୦ ଟଙ୍କା ଆଉ ପେଟ୍ରୋଲ ପାଇଁ ୫୦୦ ଟଙ୍କା ଖର୍ଚ୍ଚ କଲି।” That records a draft for ₹50 of tea and ₹500 of petrol. Correct it with “ପେଟ୍ରୋଲ ୪୫୦” and check the revised **₹500** total. Only **Confirm and save** writes the batch.
+
+Check the transcript before sending. Type digits if speech recognition spells out amounts. Voice drafts cover today’s expenses. Hands-free conversation is read-only. [Chat and voice guide](docs/chat.md) · [Hindi chat screenshot](docs/screenshots/answer.png) · [Voice interface](docs/screenshots/call.png)
+
+## How it works
+
+**Sarvam interprets language and documents. Rupiq verifies the evidence and does the arithmetic.** Financial totals use integer paise. A model cannot supply a missing price, silently resolve an ambiguous duplicate or authorize a payment.
+
+| Component | Responsibility |
+| --- | --- |
+| Sarvam Prism and Document AI | Classify messages, select source fields and read receipt images and statements. Rupiq checks amounts, dates, references and line totals. |
+| Sarvam 105B | Interpret questions and corrections, request missing details and choose read-only tools. Independent reads run in parallel. |
+| Saaras, Sarvam Translate and Bulbul | Transcribe speech, localize answers and speak a summary. Detailed evidence remains in the transcript. |
+| Sarvam Cowork and Playwright | Discover product pages and verify merchant evidence for the configured PIN. Only verified searches are cached for ten minutes per workspace and location. |
 
 ```mermaid
 flowchart LR
-    Inbox[Sample inbox] --> Queue[PostgreSQL work queue]
-    Bill[Receipt upload] --> Queue
-    Queue --> Workers[Background workers and Orleans]
-    Workers --> AI[Prism and Document AI]
-    AI --> Check{Validate and match}
-    Check -->|Confirmed duplicate| Link[Link existing expense]
-    Check -->|Uncertain| Review[Ask for review]
-    Check -->|Confirmed purchase| Ledger[Record expense once]
-    Check -->|Coupon| Savings[Save offer]
+    A[Emails and receipts] --> B[Prism and Document AI]
+    B --> C{Validate and reconcile}
+    C -->|Confirmed| D[Expense ledger]
+    C -->|Duplicate| E[Link existing expense]
+    C -->|Uncertain| F[Review in Inbox]
+    C -->|Verified coupon| G[Savings]
+    D --> H[Money Doctor and chat]
+    G --> I[Wishlist comparison]
+    J[PIN-verified merchant pages] --> I
 ```
 
-Amounts are calculated in integer paise. The application checks references, merchants, dates and amounts before linking records. A possible duplicate waits for a decision. [Review the matching rules](docs/demo.md#how-rupiq-avoids-counting-a-purchase-twice) · [Explore the architecture](docs/architecture.md)
+The Blazor UI calls an ASP.NET Core API. PostgreSQL stores the ledger and work queue. Orleans and background workers process documents. Aspire orchestrates the local services, including Azurite for attachments.
 
-## What we tested
+[Architecture](docs/architecture.md) · [AI provider policy](docs/sarvam.md#ai-provider-policy) · [Reconciliation rules](docs/demo.md#how-rupiq-avoids-counting-a-purchase-twice) · [Database](docs/database.md)
 
-| Check | Observed result |
+## What we verified
+
+Two browser runs used synthetic guest data and live Sarvam APIs. These are observed examples, not accuracy benchmarks.
+
+| Check | Result |
 | --- | --- |
-| Offline regression suite | 295 tests passed |
-| Live Sarvam 105B routing | One combined wishlist, coupon and spending request per locale selected all three reads in 23 of 23 locales |
-| Voice workflow | Synthetic audio exercised the same three reads in all 11 playback languages, verified in Aspire |
-| One live shopping request | Local preview after 1.85 seconds and final response after 17.28 seconds |
-
-These are sample runs. Wording and provider latency matter. During screenshot capture, a combined Hindi spending and savings question produced an invalid plan. Asking for the monthly total separately worked. In the shopping run, none of 30 search results confirmed local availability, so Rupiq withheld the price.
+| Inbox and receipts | In the first workspace, 50 inbox emails and 4 coupon emails finished with 10 extracted messages, 4 coupons and 40 skipped messages after retries and review. |
+| Manual confirmation | Two handwritten receipts matched the source images. Confirming ₹460 and ₹339 increased the dashboard by exactly ₹799. |
+| Savings | All four coupon codes matched their source emails. The wishlist-specific offer appeared against the saved product. |
+| Repeat run | In a fresh workspace, 50 emails and 3 coupon emails left only the two handwritten receipts awaiting review. Clearing generated history preserved ₹3,790.75 of inbox expenses. |
+| Smart Buy | A separate live check confirmed a Galaxy S24 variant and delivery to Bengaluru 560034. Other listings lacked usable evidence. Merchant access and availability vary. |
+| Automated tests | 370 passed, including 7 PostgreSQL integration cases. The suite simulates AI responses and uses an isolated database. |
 
 ## Run locally
 
-Install the .NET 10 SDK, Aspire CLI 17, GNU Make and Docker or Podman. From the repository root, run the following commands.
+Install the .NET 10 SDK, Aspire CLI 17, GNU Make and Docker or Podman. [Configure your Sarvam key](docs/local-development.md#3-use-your-own-sarvam-api-key) for live AI features. Smart Buy also requires Chrome on the API host and a [private Cowork agent](docs/smart-buy.md).
 
 ```sh
+git clone https://github.com/gitpragyanshis/rupiq.git
+cd rupiq
 make doctor
 make run
 ```
 
-Open **web** in the Aspire dashboard after **seeder** finishes and the API and web app are healthy. Choose **Generate history** to enter the sample workspace.
+Open **web** in the Aspire dashboard once **seeder** finishes and the API and web app are healthy. Choose **Overview → Spending history** to enter the sample workspace. Manual expenses and charts work without a key.
 
-Manual expenses and charts work without a key. For AI features, [configure your Sarvam key](docs/local-development.md#3-use-your-own-sarvam-api-key) and restart. Live shopping also requires [manual Cowork setup](docs/smart-buy.md).
+Run `make test` for automated checks. To include the PostgreSQL cases, set `RUPIQ_TEST_POSTGRES` to an isolated, migrated test database with pgvector. [Development guide](docs/local-development.md) · [All documentation](docs/README.md)
 
-> [!WARNING]
-> Personal mode has no sign-in. Keep it local. Only [share a temporary guest demo](docs/demo.md#sharing-a-temporary-demo) with synthetic data. AI requests consume the host’s Sarvam credits.
+> [!IMPORTANT]
+> Personal mode has no sign-in. Keep it local. Share only a [temporary guest demo](docs/demo.md#sharing-a-temporary-demo) with synthetic data. Live AI requests consume the host’s Sarvam credits.
 
-[Full documentation](docs/README.md) · [Make commands](docs/local-development.md#make-shortcuts) · [Storage and migrations](docs/database.md) · [AI provider policy](docs/sarvam.md#ai-provider-policy)
+## Beyond the hackathon
+
+These are product plans. Today Rupiq uses a simulated inbox, checks merchant pages on demand and leaves checkout to the user.
+
+**Public price tracking for Smart Buy.** Build a separate scraping service for publicly accessible product pages where automated access is permitted. Group requests across users by merchant, exact variant and delivery area. Refresh each shared observation at least once every 24 hours. Keep personal wishlists, target prices and coupons private. Merchant layouts change, inventory varies by PIN and access can fail. Respect rate limits and access restrictions, expire stale observations and recheck the selected offer before checkout.
+
+**Payments in one place.** Bring bills and purchases into a single payment flow through authorized payment partners. Show the payee, final amount and fees before explicit approval. Match the resulting payment reference to its receipt and statement so the same purchase still appears once.
+
+**Opt-in bank and email imports.** Let each person choose the accounts, message types and date range they want to share. Show what was imported and why. Provide separate controls to revoke future access and delete previously imported data.

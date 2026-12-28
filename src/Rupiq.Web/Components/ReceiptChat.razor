@@ -69,12 +69,7 @@
                         {
                             <button disabled="@(busy || expenseMode || draft.Length > 0)" @onclick="() => Ask(option)">@option</button>
                         }
-                        @if (prompt.AirPods && prompt.Plan == null && prompt.Models.Length == 0)
-                        {
-                            <button disabled="@(busy || expenseMode || draft.Length > 0)" @onclick='() => Ask("Standard")'>Standard</button>
-                            <button disabled="@(busy || expenseMode || draft.Length > 0)" @onclick='() => Ask("With ANC")'>With noise cancellation</button>
-                        }
-                        <button disabled="@(busy || expenseMode || draft.Length > 0)" @onclick="() => EditSearch(prompt)">@(prompt.AirPods ? "Other model" : "Edit search")</button>
+                        <button disabled="@(busy || expenseMode || draft.Length > 0)" @onclick="() => EditSearch(prompt)">Edit search</button>
                     </div>
                 }
                 @if (turn.SearchId is Guid resultId)

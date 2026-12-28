@@ -5,7 +5,6 @@
 <div class="bar">
     <h1>Savings</h1>
     <button @onclick="Chat"><Glyph Name="Chat" />Smart Buy in chat</button>
-    <button class="primary" @onclick="Simulate"><Glyph Name="Savings" />Simulate coupon emails</button>
 </div>
 <div class="bar tabs">
     <button aria-pressed="@(wishlist ? "true" : "false")" @onclick="() => wishlist = true">Wishlist @items?.Length</button>
@@ -36,6 +35,11 @@
             <h2>What are you saving for?</h2>
             <p>Search for a product with <strong>/smartbuy</strong> in Chat, then select <strong>Add to wishlist</strong> and set your target price.</p>
             <button class="primary" @onclick="Chat">Open Smart Buy in chat</button>
+            @if (cards is { Length: 0 } && progress.Pending == 0)
+            {
+                <p>Want to try sample coupons?</p>
+                <a href="#simulation-title" @onclick="ShowSamples" @onclick:preventDefault>Generate sample data on Overview →</a>
+            }
         </article>
     }
     else if (items != null)
@@ -82,11 +86,6 @@
                     }
                     <div class="bar">
                         <button disabled="@busy" @onclick='() => Change(item, "refresh")'>Refresh prices</button>
-                        @if (Sample)
-                        {
-                            <button disabled="@busy" @onclick='() => Change(item, "coupon")'>Simulate matching coupon</button>
-                            <small>Sarvam scanning may use credits.</small>
-                        }
                         <button class="link" disabled="@busy" @onclick='() => Change(item, "remove")'>Remove</button>
                     </div>
                 </article>
@@ -97,7 +96,7 @@
 else
 {
     <div class="insight">
-        <span>In chat, try <strong>/smartbuy Apple AirPods 4</strong> for prices, delivery, installation and bank offers or <strong>Coupons for Swiggy ₹800</strong> to check a planned order.</span>
+        <span>Use <strong>/smartbuy</strong> with a product and optional budget, or ask which saved coupons apply to your order.</span>
     </div>
     @if (cards == null)
     {
@@ -105,8 +104,14 @@ else
     }
     else if (cards.Length == 0)
     {
-        <h2>No saved coupons yet</h2>
-        <p>Simulate coupon emails to see personalized offers in a separate sample workspace. No mailbox access is needed.</p>
+        @if (progress.Pending == 0)
+        {
+            <article>
+                <h2>No saved coupons yet</h2>
+                <p>Choose Coupon emails on Overview to try sample offers in the sample workspace.</p>
+                <a href="#simulation-title" @onclick="ShowSamples" @onclick:preventDefault>Generate sample data on Overview →</a>
+            </article>
+        }
     }
     else
     {
@@ -152,7 +157,7 @@ else
 @code {
     [Parameter] public bool OpenCouponsFirst { get; set; }
     [Parameter] public bool Sample { get; set; }
-    [Parameter] public EventCallback Simulate { get; set; }
+    [Parameter] public EventCallback ShowSamples { get; set; }
     [Parameter] public EventCallback Chat { get; set; }
     CouponCard[]? cards;
     string error = "";
@@ -172,20 +177,17 @@ else
             using var response = action switch
             {
                 "refresh" => await api.PostAsync($"api/wishlist/{item.Id}/refresh", null),
-                "coupon" => await api.PostAsync($"api/demo/wishlist/{item.Id}/coupon", null),
                 _ => await api.DeleteAsync($"api/wishlist/{item.Id}")
             };
             notice = "";
             if (!response.IsSuccessStatusCode)
             {
-                error = response.StatusCode == System.Net.HttpStatusCode.TooManyRequests ? "Sample coupon limit reached."
-                    : action == "refresh" ? "No new verified price available. Saved prices are unchanged." : "Couldn’t update this item.";
+                error = action == "refresh" ? "No new verified price available. Saved prices are unchanged." : "Couldn’t update this item.";
                 return;
             }
             await Load();
             notice = action switch
             {
-                "coupon" => "Sample email sent to Inbox. Only verified offers can match your wishlist.",
                 "refresh" => $"Updated prices for {item.Product}.",
                 _ => "Removed from wishlist."
             };

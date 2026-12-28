@@ -3,6 +3,7 @@
     <InternalsVisibleTo Include="Rupiq.Tests" />
     <EmbeddedResource Include="Demo/Fonts/Caveat.ttf" LogicalName="Demo.Caveat.ttf" />
     <None Update="Demo/Fonts/OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.Playwright" />
     <PackageReference Include="Microsoft.Orleans.Persistence.AdoNet" />
     <PackageReference Include="Microsoft.Orleans.Server" />
     <ProjectReference Include="../Rupiq.ServiceDefaults/Rupiq.ServiceDefaults.csproj" />

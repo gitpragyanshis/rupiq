@@ -18,6 +18,13 @@ public class ConversationFlowTests
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            if (request.RequestUri!.AbsoluteUri == "https://api.sarvam.ai/translate")
+            {
+                var label = await request.Content!.ReadFromJsonAsync<JsonElement>(ct);
+                Assert.Equal("sarvam-translate:v1", label.GetProperty("model").GetString());
+                Assert.DoesNotContain("₹", label.GetProperty("input").GetString());
+                return new HttpResponseMessage { Content = JsonContent.Create(new { translated_text = "ଏ ମାସରେ ଖର୍ଚ୍ଚ" }) };
+            }
             Assert.Equal("https://api.sarvam.ai/v2/chat/completions", request.RequestUri!.AbsoluteUri);
             var body = await request.Content!.ReadFromJsonAsync<JsonElement>(ct);
             Assert.Equal("sarvam-105b", body.GetProperty("model").GetString());
@@ -187,8 +194,8 @@ public class ConversationFlowTests
         Assert.Contains("₹399.99", report);
         Assert.Contains("₹10.", report);
         Assert.Contains("couldn’t verify", ReadTools.Insights(items, today, true, null));
-        Assert.True(ConversationFlow.SameFigures("₹399.99", "₹३९९.९९"));
-        Assert.False(ConversationFlow.SameFigures("₹399.99", "₹399"));
+        Assert.True(LanguageService.SameFigures("₹399.99", "₹३९९.९९"));
+        Assert.False(LanguageService.SameFigures("₹399.99", "₹399"));
     }
 
     [Fact]
@@ -364,6 +371,41 @@ public class ConversationFlowTests
         Assert.Equal(previous.Limit, selected.Limit);
     }
 
+    [Theory]
+    [InlineData("What kind of equipment are you comparing?", true)]
+    [InlineData("Would you pay ₹420?", false)]
+    [InlineData("Send your PIN?", false)]
+    [InlineData("Visit https://example.com", false)]
+    public async Task FollowUpsCannotSupplyPricesOrCollectSecrets(string question, bool safe)
+    {
+        using var provider = new Provider();
+        provider.Responses.Enqueue(("follow_up", new
+        {
+            question
+        }));
+        using var client = new HttpClient(provider) { BaseAddress = SarvamBills.Endpoint };
+        client.DefaultRequestHeaders.Add("api-subscription-key", "offline");
+        var result = await new ConversationPlanner(client).FollowUp("equipment", "en-IN", true, default);
+        Assert.Equal(safe ? question : null, result);
+        Assert.Equal("equipment", Assert.Single(provider.Inputs).GetProperty("input").GetString());
+    }
+
+    [Theory]
+    [InlineData("How many months are left?", true)]
+    [InlineData("What is the target amount?", false)]
+    [InlineData("What price and how many months?", false)]
+    public async Task GeneratedQuestionCannotReplaceKnownGoalFields(string question, bool valid)
+    {
+        using var provider = new Provider();
+        provider.Responses.Enqueue(("follow_up", new
+        {
+            question
+        }));
+        using var client = Client(provider);
+        var result = await ConversationQuestions.Ask(client, "months to save", "en-IN", false, default, fields: true);
+        Assert.Equal(valid ? question : null, result);
+    }
+
     [Fact]
     public async Task SingleSearchSpeaksTheHeadlineAndOffersScopedBrowsing()
     {
@@ -379,7 +421,7 @@ public class ConversationFlowTests
         var report = SmartBuy.CompareOffers([], [], default).Split('\n', 2);
         var result = await flow.Present(plan, new(report[0], report[1], null, true, [], true), prompt, memory, "en-IN", default);
         var answer = await result.Stream.SingleAsync();
-        Assert.Contains("available models?", SpeechRequest.FromReply(answer, result.Language).Text);
+        Assert.Contains("No verified local price", SpeechRequest.FromReply(answer, result.Language).Text);
         Assert.Equal(2, answer.Split("Bengaluru").Length);
         Assert.Contains(ShoppingPrompt.Browse, result.Prompt!.Options);
         foreach (var yes in new[] { "Yes", "हाँ", "ହଁ", "ಹೌದು", "ஆம்", "అవును", "ہاں", "হ্যাঁ" })

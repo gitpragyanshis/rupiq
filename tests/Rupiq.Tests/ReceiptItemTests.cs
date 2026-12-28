@@ -53,7 +53,10 @@ public class ReceiptItemTests
         using var client = new HttpClient();
         var chat = new SpendingChat(client);
         var memory = new SpendingContext();
-        async Task<string> Ask(string q) => await chat.Reply(new(q, []), new(new Reader(), Today, null, memory), default).SingleAsync();
+        async Task<string> Ask(string q) => await chat.Reply(new(q, []), new(new Reader(), Today, null, memory)
+        {
+            Spellings = (_, _) => Task.FromResult(new[] { "ସାହୁ ଷ୍ଟୋର" })
+        }, default).SingleAsync();
         var result = await Ask("what did we buy from sahu store in last month");
         Assert.Contains("01 Nov 2026", result);
         Assert.Contains("30 Nov 2026", result);
@@ -105,6 +108,28 @@ public class ReceiptItemTests
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            if (request.RequestUri!.AbsoluteUri == "https://api.sarvam.ai/v2/chat/completions")
+            {
+                var body = await request.Content!.ReadFromJsonAsync<JsonElement>(ct);
+                Assert.Equal("sarvam-105b", body.GetProperty("model").GetString());
+                Assert.Equal("Sahu Store", body.GetProperty("messages")[1].GetProperty("content").GetString(), ignoreCase: true);
+                var function = new
+                {
+                    name = "spellings",
+                    arguments = """{"names":"ସାହୁ ଷ୍ଟୋର"}"""
+                };
+                var message = new
+                {
+                    tool_calls = new[] { new { id = "1", function } }
+                };
+                return new(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new
+                    {
+                        choices = new[] { new { message } }
+                    })
+                };
+            }
             Assert.Equal("https://api.sarvam.ai/translate", request.RequestUri!.AbsoluteUri);
             var payload = await request.Content!.ReadFromJsonAsync<JsonElement>(ct);
             var input = payload.GetProperty("input").GetString();
@@ -300,7 +325,7 @@ public class ReceiptItemTests
             using var client = new HttpClient(handler) { BaseAddress = new("https://chat.sarvamclaw.sarvam.ai/") };
             client.DefaultRequestHeaders.Authorization = new("Bearer", "test");
             var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Sarvam:DealFinderAgentId"] = "owned" }).Build();
-            await Wishlist.Refresh(item.Id, ledger, db, new DealFinder(client, config), default);
+            await Wishlist.Refresh(item.Id, ledger, db, new DealFinder(client, config, browser: new SmartBuyTests.FakeBrowser()), default);
             await db.Entry(item).ReloadAsync();
             Assert.NotNull(item.CheckedAt);
             var view = Wishlist.Describe(item, cards, true);
@@ -333,7 +358,7 @@ public class ReceiptItemTests
             };
             ActivitySource.AddActivityListener(listener);
             using var parent = new Activity("test").Start();
-            var flow = new ConversationFlow(new(router), new(router), new(router), new(router), store, ledger, db, new(client, config), new ParallelFactory(options));
+            var flow = new ConversationFlow(new(router), new(router), new(router), new(router), store, ledger, db, new(client, config, browser: new SmartBuyTests.FakeBrowser()), new ParallelFactory(options));
             var before = handler.Calls;
             var previews = new List<string>();
             var answer = await flow.Answer(new("Compare AirPods 4, my coupons, wishlist and spending", []), null, default,

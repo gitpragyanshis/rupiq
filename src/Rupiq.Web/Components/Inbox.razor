@@ -5,11 +5,7 @@
 <div class="mail">
     <div class="bar">
         <h1>Inbox</h1>
-        <button class="primary" aria-describedby="inbox-demo" disabled="@(busy || data is null || data.Remaining == 0 || Processing)" @onclick="ConfigureEmails">
-            <Glyph Name="Inbox" /> Simulate email
-        </button>
     </div>
-    <small id="inbox-demo">This demo simulates a Gmail or Microsoft 365 connection using sample emails. Rupiq never accesses your inbox.</small>
     @if (error != "")
     {
         <p role="alert">@error</p>
@@ -38,12 +34,9 @@
         {
             <article class="empty">
                 <Glyph Name="Inbox" />
-                <h2>Try a sample inbox</h2>
-                <p>Choose how many sample emails to scan. See which purchases Rupiq adds, links or flags for review.</p>
-                @if (data.Live)
-                {
-                    <small>AI scans use the host’s credits.</small>
-                }
+                <h2>No sample emails yet</h2>
+                <p>Create sample emails on Overview to review receipts and bank statements here.</p>
+                <a href="#simulation-title" @onclick="ShowSamples" @onclick:preventDefault>Generate sample data on Overview →</a>
             </article>
         }
         else

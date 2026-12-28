@@ -120,6 +120,28 @@ public class InboxExtractionTests
     }
 
     [Fact]
+    public async Task FeeLinesAndZeroMinimumCouponsKeepSeparateEvidence()
+    {
+        var day = new DateOnly(2026, 12, 25);
+        var mail = new SimulatedInbox(new()).Generate(Guid.NewGuid(), day, 0).Emails[3];
+        var expected = Paid(mail.Body);
+        using var client = new HttpClient(new Provider(expected)) { BaseAddress = SarvamBills.Endpoint };
+        var decision = await new InboxClassifier(client, new(), new()).Classify(mail.Subject, mail.Body, default, mail.Sender);
+        var purchase = InboxExtraction.Receipt(mail, decision, day);
+        Assert.Equal(120000, purchase.Expense.AmountMinor);
+        Assert.Equal(10000, purchase.Items![1].AmountMinor);
+        decision.Fields["item1"] = decision.Fields["item0"];
+        Assert.Throws<InvalidDataException>(() => InboxExtraction.Receipt(mail, decision, day));
+
+        var promo = CouponStore.Simulate(mail.UserId, CouponStore.Merchants[0], day, 3, matching: true);
+        using var offers = new HttpClient(new Provider(CouponDecision(promo, "Groceries"))) { BaseAddress = SarvamBills.Endpoint };
+        var selection = await new InboxClassifier(offers, new(), new()).Classify(promo.Subject, promo.Body, default, promo.Sender);
+        var coupon = InboxExtraction.Promotion(promo, selection);
+        Assert.Equal(0, coupon.MinimumMinor);
+        Assert.Equal(150000, coupon.CapMinor);
+    }
+
+    [Fact]
     public async Task ProsePaymentCanLinkToItemizedReceiptWithoutTemplateParsing()
     {
         var day = new DateOnly(2026, 12, 25);

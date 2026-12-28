@@ -37,7 +37,9 @@ public sealed class ConversationPlanner(HttpClient client)
         translated follow-ups. The ledger can search partial item and merchant names. Do not echo the
         question or ask for a variant. Never infer coupons, wishlist or insights from a confirmation.
         Missing dates have a default. A breakdown uses the previous lookup. Never ask again for known information.
-        ask: genuinely ambiguous intent or a necessary missing detail. Detail is ONE short specific follow-up question in
+        ask: for a greeting, thanks or a request for help, respond naturally in the user’s language
+        with a brief invitation to explore a relevant capability. No account claims or private information.
+        For genuinely ambiguous intent or a necessary missing detail, detail is ONE short specific follow-up question in
         the reply language, no numbers, links, prices or advice. For vague saving requests distinguish a goal from reducing spending.
         If a receipt is selected only proceed or ask about that receipt. Never initiate shopping from a past purchase.
         shop: single product clarification flow. Detail is the product phrase copied verbatim from the latest
@@ -74,8 +76,15 @@ public sealed class ConversationPlanner(HttpClient client)
         return answer.Length >= 8 && Normalize(question).EndsWith(answer, StringComparison.OrdinalIgnoreCase);
     }
 
+    public Task<string?> FollowUp(string input, string language, bool browse, CancellationToken ct) =>
+        ConversationQuestions.Ask(client, input, language, browse, ct);
+
     public async Task<NextTurn> Decide(ChatRequest request, SpendingContext memory, CancellationToken ct, IReadOnlyDictionary<string, string>? couponStores = null)
     {
+        if (request.ReceiptId == null && SpendingShortcuts.IsCalculation(request.Question))
+        {
+            return new("proceed", Language: request.Language == "auto" ? "en-IN" : request.Language);
+        }
         if (request.ReceiptId == null && SpendingShortcuts.TotalLanguage(request.Question) is { } locale)
         {
             return new("proceed", Language: request.Language == "auto" ? locale : request.Language);
@@ -166,9 +175,7 @@ public sealed class ConversationPlanner(HttpClient client)
             }
             var valid = action switch
             {
-                "ask" => detail.Length is >= 4 and <= 200 && detail.Any(char.IsLetter) &&
-                    !Regex.IsMatch(detail, @"(?i)[\p{C}\p{N}₹$@<>:/]|www\.|\b(?:otp|pin|password|api key|account number|card number)\b") &&
-                    detail.Count(c => c is '?' or '？' or '؟') <= 1,
+                "ask" => ConversationQuestions.Safe(detail),
                 "shop" or "refine" => (action == "shop" ? detail.Length >= 2 : memory.Shopping != null) && detail.Length is >= 1 and <= 160 && request.Question.Contains(detail, StringComparison.OrdinalIgnoreCase)
                     && !Regex.IsMatch(detail, @"(?i)https?[:/]|www\.|@|\d{10}|\b(?:otp|password|api key)\b"),
                 "choose" => int.TryParse(detail, out var index) && index > 0 && index <= memory.Shopping?.Options.Length,

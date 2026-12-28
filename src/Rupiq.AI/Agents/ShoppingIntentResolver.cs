@@ -15,13 +15,10 @@ public sealed class ShoppingIntentResolver(HttpClient client)
         Call shopping_intent exactly once with action and detail. Use empty detail except for refine and choose.
         If Plan is supplied use its question and options. choose = detail must be a single exact option from Plan.Options matching the user's reply. browse = user has no preference. Never select on uncertain evidence.
         confirm = agrees with the product but has not selected an edition.
-        standard = explicitly wants the standard AirPods 4 or no noise cancellation.
-        anc = explicitly wants AirPods 4 with active noise cancellation.
         latest = requests the newest generation of the same product family. Never supply a generation yourself.
         cancel = stop shopping. other = clear new unrelated question, including past purchases or expenses.
         refine = explicitly specified model, variant, capacity or year. Return only the added model suffix
         in detail, using English model names and ASCII digits. Do not repeat the product family.
-        For example, for iPhone and 'the 16 pro one' return refine and '16 Pro'.
         clarify = uncertain, conflicting, requests a different product or changes budget.
         Never invent details, prices, calculations, search queries, URLs or answers.
         """;
@@ -72,10 +69,6 @@ public sealed class ShoppingIntentResolver(HttpClient client)
                 {
                     return new("search", prompt.BrowseQuery(detail));
                 }
-                if (prompt.AirPods)
-                {
-                    return Unclear;
-                }
                 var product = prompt.Resolve(detail);
                 if (product != null && ShoppingPrompt.Parse("Smart Buy: " + product) is { Limit.Length: 0 })
                 {
@@ -89,8 +82,6 @@ public sealed class ShoppingIntentResolver(HttpClient client)
             return action switch
             {
                 "latest" when prompt.Latest() is string latest => new("search", latest),
-                "standard" when prompt.AirPods => new("search", ShoppingPrompt.Standard),
-                "anc" when prompt.AirPods => new("search", ShoppingPrompt.Anc),
                 "confirm" or "cancel" or "other" => new(action),
                 _ => Unclear
             };

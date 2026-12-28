@@ -14,9 +14,42 @@ public sealed record ReceiptFacts(string? Merchant, DateOnly? Date, long? Amount
 public sealed partial class SpendingTools(ISpendingReader reader, DateOnly today, ReceiptFacts? receipt, SpendingContext? context = null)
 {
     private static readonly CultureInfo India = CultureInfo.GetCultureInfo("en-IN");
-    public const string Clarify = "Please specify a date range and a total, category breakdown, merchant or largest purchase.";
+    public const string Clarify = "Unable to verify the requested calculation. Check the details and try again.";
     internal string ReplyLanguage { get; set; } = "";
-    internal ConversationStyle? Style => ConversationStyle.For(ReplyLanguage);
+    internal Func<string, CancellationToken, Task<string?>>? AskFor
+    {
+        get; set;
+    }
+
+    private async Task<string> MissingInput(string fields, string details, CancellationToken ct)
+    {
+        var question = AskFor == null ? null : await AskFor(fields, ct);
+        return Render(question ?? $"Required input · {fields}", details).TrimEnd();
+    }
+
+    internal bool Spoken => ChatLanguages.CanSpeak(ReplyLanguage);
+    internal string? Caption
+    {
+        get; private set;
+    }
+
+    // Only the caption goes to translation. All names, dates, amounts and signs stay local.
+    private string SpokenReport(string caption, string facts, string? details = null)
+    {
+        Caption = caption;
+        return Say(caption + (facts.Length == 0 ? "" : " — " + facts), details);
+    }
+
+    private string CaptionFor(string measure, DateOnly from, DateOnly through)
+    {
+        var current = new DateOnly(today.Year, today.Month, 1);
+        if (from == current && through == today)
+        {
+            return measure + " so far this month";
+        }
+        return from == current.AddMonths(-1) && through == current.AddDays(-1) ? measure + " last month" : measure;
+    }
+
     internal bool LocalizedReply
     {
         get; private set;
@@ -175,12 +208,11 @@ public sealed partial class SpendingTools(ISpendingReader reader, DateOnly today
             return await Missing(selection, ct);
         }
         var label = string.Join(" · ", new[] { Period(from, through), category, merchant }.Where(s => !string.IsNullOrWhiteSpace(s)));
-        var style = Style;
-        var when = style?.Period(from, through, today, ReplyLanguage);
+        var spending = CaptionFor("Total spending", from, through);
         var filter = Filter(category, merchant);
-        if (style != null && rows.Length == 0)
+        if (Spoken && rows.Length == 0)
         {
-            return Say(filter + string.Format(style.Empty, when));
+            return SpokenReport(CaptionFor("No matching expenses", from, through), filter.TrimEnd(' ', '—'), Period(from, through));
         }
         if (rows.Length == 0)
         {
@@ -198,9 +230,9 @@ public sealed partial class SpendingTools(ISpendingReader reader, DateOnly today
         var count = rows.Length == 1 ? "purchase" : "purchases";
         if (view == "total")
         {
-            if (style != null)
+            if (Spoken)
             {
-                return Say(filter + string.Format(style.Spent, when, ConversationStyle.Amount(sum)),
+                return SpokenReport(spending, filter + total,
                     $"{Period(from, through)} · 🧾 {rows.Length}");
             }
             if (SeparateFacts)
@@ -214,14 +246,14 @@ public sealed partial class SpendingTools(ISpendingReader reader, DateOnly today
         {
             var top = rows.OrderByDescending(x => x.AmountMinor).ThenByDescending(x => x.SpentOn).ThenBy(x => x.Id)
                 .Take(limit).ToArray();
-            if (style != null)
+            if (Spoken)
             {
                 var first = top[0];
-                var intro = string.Format(style.Biggest, when, first.Merchant, ConversationStyle.Amount(first.AmountMinor));
-                var rest = top.Skip(1).Select(x => $"{x.Merchant}, {ConversationStyle.Amount(x.AmountMinor)}.");
+                var intro = $"{first.Merchant}, {Money(first.AmountMinor)}.";
+                var rest = top.Skip(1).Select(x => $"{x.Merchant}, {Money(x.AmountMinor)}.");
                 var dates = top.Length == 1 ? first.SpentOn.ToString("dd MMM yyyy", India)
                     : string.Join("\n", top.Select(x => $"{x.SpentOn:dd MMM yyyy} · {x.Merchant} · {Money(x.AmountMinor)}"));
-                return Say(filter + string.Join("\n", rest.Prepend(intro)), dates);
+                return SpokenReport(CaptionFor("Largest purchases", from, through), filter + string.Join("\n", rest.Prepend(intro)), dates);
             }
             var separator = SeparateFacts ? " · " : " at ";
             var list = string.Join("\n", top.Select(x => $"{Money(x.AmountMinor)}{separator}{x.Merchant} · {x.SpentOn:dd MMM yyyy}"));
@@ -250,7 +282,7 @@ public sealed partial class SpendingTools(ISpendingReader reader, DateOnly today
             var lead = groups[0];
             var rowsByGroup = groups.Select(g => $"{g.Key} · {Money(g.Total)} · {Share(g.Total)} · 🧾 {g.Count}");
             var table = string.Join("\n", rowsByGroup);
-            if (style == null && SeparateFacts)
+            if (!Spoken && SeparateFacts)
             {
                 return Breakdown([
                     ("Total spending", $"{total} · {label} · 🧾 {rows.Length}"),
@@ -258,12 +290,11 @@ public sealed partial class SpendingTools(ISpendingReader reader, DateOnly today
                     (view == "categories" ? "By category" : "By merchant", table)
                 ]);
             }
-            if (style != null)
+            if (Spoken)
             {
-                var intro = string.Format(style.Spent, when, ConversationStyle.Amount(sum));
-                var highlights = groups.Take(2).Select(g => $"{g.Key}, {ConversationStyle.Amount(g.Total)} ({Share(g.Total)})");
-                var summary = style.Summary(ReplyLanguage, string.Join(". ", highlights));
-                return Say($"{filter}{intro} {summary}", $"{Period(from, through)} · 🧾 {rows.Length}\n{table}");
+                var highlights = groups.Take(2).Select(g => $"{g.Key}, {Money(g.Total)} ({Share(g.Total)})");
+                return SpokenReport(spending, $"{filter}{total}. {string.Join(". ", highlights)}",
+                    $"{Period(from, through)} · 🧾 {rows.Length}\n{table}");
             }
             return $"You spent {total} across {rows.Length} {count} ({label}). {lead.Key} accounted for {Share(lead.Total)}.\n{table}";
         }
@@ -292,14 +323,11 @@ public sealed partial class SpendingTools(ISpendingReader reader, DateOnly today
         {
             return Render("Recorded item spending by period", $"{item} · {merchant}\n{Period(a, b)} · {Money(first)}\n{Period(c, d)} · {Money(second)}\nΔ {Money(second - first)}");
         }
-        if (Style is { } style)
+        if (Spoken)
         {
-            var earlier = style.Period(a, b, today, ReplyLanguage);
-            var later = style.Period(c, d, today, ReplyLanguage);
-            var difference = second == first ? style.Same :
-                string.Format(second > first ? style.More : style.Less, ConversationStyle.Amount(Math.Abs(second - first)));
-            return Say(Filter(category, merchant) + string.Format(style.Spent, earlier, ConversationStyle.Amount(first))
-                + " " + string.Format(style.Spent, later, ConversationStyle.Amount(second)) + " " + difference);
+            var sign = second > first ? "+" : second < first ? "−" : "";
+            return SpokenReport("Spending comparison", Filter(category, merchant) +
+                $"{Period(a, b)} — {Money(first)}. {Period(c, d)} — {Money(second)}. Δ {sign}{Money(Math.Abs(second - first))}");
         }
         var change = second == first ? "No change" : $"{Money(Math.Abs(second - first))} {(second > first ? "more" : "less")} in the second period";
         var label = string.Join(" · ", new[] { category, merchant }.Where(x => x.Length > 0));

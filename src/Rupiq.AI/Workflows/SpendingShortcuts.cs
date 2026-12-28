@@ -8,6 +8,8 @@ namespace Rupiq.AI.Workflows;
 internal static class SpendingShortcuts
 {
     private sealed record Query(string View, string Category = "", string Merchant = "", int Limit = 10, string Item = "");
+    private static readonly Regex BudgetInput = new(@"^(?:my )?(groceries|grocery|dining|shopping|travel|bills|monthly) budget (?:is |of )?₹?([0-9,]+(?:\.[0-9]{1,2})?)$");
+    private static readonly Regex ReductionInput = new(@"^(?:how (?:can|do) i )?(?:reduce|cut|save) (that|this|groceries|dining|shopping|bills|travel|spending) (?:by )?([0-9]{1,3}(?:\.[0-9]{1,2})?)\s*(?:%|percent)$");
     private static readonly Regex Period = SpendingPeriod.Suffix;
 
     private static readonly Regex PurchaseQuestion = new(
@@ -16,6 +18,12 @@ internal static class SpendingShortcuts
             @"(?:(?:did )?(?:i|we) (?:buy|purchase|order|bought|purchased|ordered)|(?:have )?(?:i|we) (?:have )?(?:bought|purchased|ordered)|(?:was|were) (?:bought|purchased|ordered))" +
             @"|(?:show|list)(?: me)?(?: all)?(?: my)? (?:purchases|items|orders|products)) (?:at|from|on|in) " +
             @"([\p{L}\p{M} 0-9&.'-]{1,60})$", RegexOptions.NonBacktracking);
+
+    internal static bool IsCalculation(string question)
+    {
+        var text = Normalize(InboxText.NormalizeDigits(question));
+        return BudgetInput.IsMatch(text) || ReductionInput.IsMatch(text);
+    }
 
     // Only whole questions qualify. Never discard a merchant, date or second request.
     internal static string? TotalLanguage(string question) => Normalize(question) switch
@@ -61,12 +69,6 @@ internal static class SpendingShortcuts
         {
             text = leading.Groups[2].Value + " " + leading.Groups[1].Value;
         }
-        if (text is "hello" or "hi" or "hey")
-        {
-            return tools.Style is { } style ? tools.Say(style.Greeting) :
-                "Hi! Ask me about your spending or send a receipt to review.";
-        }
-
         if (tools.HasReceipt && text is "show receipt" or "show this receipt" or "what is on this receipt")
         {
             return tools.ReceiptDetails();
@@ -83,7 +85,7 @@ internal static class SpendingShortcuts
         {
             return await tools.Report("recent", SpendingTools.Iso(today.AddDays(-6)), SpendingTools.Iso(today), "", "", 20, ct);
         }
-        var budget = Regex.Match(text, @"^(?:my )?(groceries|grocery|dining|shopping|travel|bills|monthly) budget (?:is |of )?₹?([0-9,]+(?:\.[0-9]{1,2})?)$");
+        var budget = BudgetInput.Match(text);
         if (budget.Success && decimal.TryParse(budget.Groups[2].Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var cap))
         {
             var category = budget.Groups[1].Value switch
@@ -94,7 +96,7 @@ internal static class SpendingShortcuts
             };
             return await tools.Budget(cap, category, "", ct);
         }
-        var cut = Regex.Match(text, @"^(?:how (?:can|do) i )?(?:reduce|cut|save) (that|this|groceries|dining|shopping|bills|travel|spending) (?:by )?([0-9]{1,3}(?:\.[0-9]{1,2})?)\s*(?:%|percent)$");
+        var cut = ReductionInput.Match(text);
         if (cut.Success)
         {
             var subject = cut.Groups[1].Value;

@@ -191,7 +191,7 @@ public partial class ReceiptChat
             if (!CanShop || !ShoppingDraft || question.Length <= BuyCommand.Length)
             {
                 error = !CanShop ? "Close or remove the receipt before using Smart Buy."
-                    : "Try /smartbuy Apple AirPods 4 under ₹13,000";
+                    : "Enter /smartbuy followed by a product and optional budget.";
                 return;
             }
             question = "Smart Buy: " + question[BuyCommand.Length..].Trim();

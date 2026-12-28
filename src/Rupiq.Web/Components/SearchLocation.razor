@@ -1,9 +1,26 @@
-@using Rupiq.Contracts
+@inject Workspace Clients
 
 <div class="search-location" role="note">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
         <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
         <circle cx="12" cy="10" r="3" />
     </svg>
-    <span>Live price searches cover <b>@ShoppingPrompt.SearchCity only</b></span>
+    <span>Live price search · <b>@location</b></span>
 </div>
+
+@code {
+    private string location = "Loading…";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            using var client = Clients.CreateClient();
+            location = await client.GetStringAsync("/api/shopping/location");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            location = "Location unavailable";
+        }
+    }
+}

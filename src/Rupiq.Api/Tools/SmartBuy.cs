@@ -5,7 +5,7 @@ using Rupiq.Contracts;
 
 internal static class SmartBuy
 {
-    private const string Location = "📍 " + DealFinder.DefaultCity;
+    private static string Location => "📍 " + ShoppingLocation.Current.Label;
     internal const string Prefix = "Smart Buy:";
     private const string SearchIntent = @"(?i)^(?:smart buy:|compare prices? (?:of|for)|find (?:the )?best price for|where (?:can|should) I buy|(?:current |latest )?price (?:of|for)|I (?:want|plan) to buy)\s*";
     internal static bool Handles(string text) => Regex.IsMatch(text, SearchIntent)
@@ -31,10 +31,14 @@ internal static class SmartBuy
         Action<string, DealFinder.Listing[], DateTimeOffset>? capture, CancellationToken ct)
     {
         var (product, budget) = ProductQuery(Prefix + " " + prompt.Product + prompt.Limit);
+        if (ShoppingLocation.Current.ConflictingPin(product))
+        {
+            return new($"Search area · {Location}");
+        }
         if (product.Length is < 2 or > 120 || !Regex.IsMatch(product, @"^[\p{L}\p{M}\p{N} .,'+()&/-]+$") ||
             Regex.IsMatch(product, @"\d{10}|https?[:/]|www\.|\b(?:password|otp|coupon code|api key)\b", RegexOptions.IgnoreCase))
         {
-            return new("Enter just a product and variant, for example Smart Buy: Apple AirPods 4. Leave out private details.");
+            return new("Enter a product and variant without private details.");
         }
         string[] alternatives = [];
         DealFinder.VerifiedSearch lookup;
@@ -45,7 +49,7 @@ internal static class SmartBuy
                 var query = ShoppingPrompt.SearchTerms(product);
                 if (query.Length < 2)
                 {
-                    return new("Which product should I look for?", Refine: true);
+                    return new("Product name required.", Refine: true);
                 }
                 var names = await finder.Discover(query, today, ct);
                 return new(DescribeModels(names), Refine: true, Models: names);
@@ -57,10 +61,10 @@ internal static class SmartBuy
         {
             if (prompt.Explore)
             {
-                return new("Live model search is unavailable. Try again later or enter a model code.", Refine: true);
+                return new("Live model search unavailable.", Refine: true);
             }
             capture?.Invoke(product, [], DateTimeOffset.UtcNow);
-            return new("Live price search is unavailable. I haven’t estimated a price. Ask “My coupons” to check saved offers.");
+            return new("Live price search unavailable.");
         }
         var results = lookup.Listings;
         var ranked = DealCost.Rank(results, budget);
@@ -72,9 +76,9 @@ internal static class SmartBuy
         if (ranked.Length == 0 && ShoppingPrompt.WantsLatest(product))
         {
             var next = alternatives.Length == 0
-                ? "I couldn’t confirm a current local listing for the newest model. Try a specific generation."
-                : $"I couldn’t confirm which model is newest. I found these local alternatives: {string.Join(", ", alternatives)}. Reply with a generation number to check prices.";
-            return new($"{next}\n{Location}", Refine: true);
+                ? "Latest model unverified."
+                : $"Latest model unverified. Local alternatives · {string.Join(", ", alternatives)}";
+            return new($"{next}\n{Location}", Refine: true, Models: alternatives);
         }
         return new("", ranked.FirstOrDefault(), ranked.Length == 0)
         {
@@ -88,7 +92,7 @@ internal static class SmartBuy
     {
         if (names.Length == 0)
         {
-            return $"I couldn’t match a model to a merchant page. Try a brand, size or model code.\n{Location}";
+            return $"No matching merchant evidence.\n{Location}";
         }
         var options = string.Join("\n", names.Select((name, i) => $"{i + 1}. {name}"));
         return $"Choose a model to check its price and availability. Neither is verified yet.\n{Location}\n\n{options}";
@@ -97,7 +101,7 @@ internal static class SmartBuy
     internal static (string Product, decimal? Budget) ProductQuery(string text)
     {
         string product = Regex.Replace(text, SearchIntent, "").Trim().TrimEnd('?');
-        product = Regex.Replace(product, $@"(?i)(?:,?\s+(?:(?:in|for|to)\s+)?{DealFinder.City})(?=$|\s+(?:under|up to|within)\b)", "").Trim();
+        product = Regex.Replace(product, $@"(?i)(?<!under)(?<!within)(?<!up to)(?:,?\s+(?:(?:in|for|to)\s+)?(?:{ShoppingLocation.Current.Destination}|{DealFinder.City}))(?=$|\s+(?:under|up to|within)\b)", "").Trim();
         var limit = Regex.Match(product, @"(?i)\s+(?:under|up to|within)\s*(?:₹|INR|Rs\.?)?\s*([0-9,]+(?:\.[0-9]{1,2})?)$");
         if (limit.Success && decimal.TryParse(limit.Groups[1].Value.Replace(",", ""), CultureInfo.InvariantCulture, out var amount))
         {
@@ -130,7 +134,7 @@ internal static class SmartBuy
         var picks = active.DistinctBy(c => c.Merchant).Take(4).ToArray();
         if (picks.Length == 0)
         {
-            return "No eligible coupons found." + (sample ? " Try Simulate coupon emails on Overview." : " Sample coupons stay in the sample workspace.");
+            return sample ? "No eligible sample coupons." : "No eligible saved coupons.";
         }
         return (sample ? "Simulated offers only. " : "") + "One coupon per order.\n\n" + string.Join("\n\n", picks.Select(c =>
             $"{c.Merchant} · {c.Code} · {c.Percent}% off ₹{c.MinimumMinor / 100m:0.##}+ up to ₹{c.CapMinor / 100m:0.##} · expires {c.Expires:dd MMM yyyy}\n" +
@@ -142,7 +146,7 @@ internal static class SmartBuy
     {
         if (listings.Length == 0)
         {
-            return $"I couldn’t verify a local price for this product. Would you like me to look for available models?\n{Location}";
+            return $"No verified local price.\n{Location}";
         }
         var best = listings[0];
         string headline = best.Complete
@@ -156,6 +160,10 @@ internal static class SmartBuy
             var item = cost.Item;
             var merchant = DealFinder.Merchant(item.Url);
             string detail = $"{merchant} · {item.Product}\nPrice ₹{item.Price:0.##} · Delivery {Charge(cost.Delivery, item.DeliveryTerms)} · Installation {Charge(cost.Installation, item.InstallationTerms)}";
+            if (item.DeliveryEstimate != null)
+            {
+                detail += $"\nEstimated delivery · {item.DeliveryEstimate}";
+            }
             if (cost.Discount > 0)
             {
                 detail += $"\n−₹{cost.Discount:0.##} · {item.Coupon}";

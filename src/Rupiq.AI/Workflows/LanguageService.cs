@@ -75,6 +75,13 @@ public sealed class LanguageService(HttpClient client, SarvamSettings? configura
         return code != "auto" ? code : throw new InvalidDataException();
     }
 
+    public static bool SameFigures(string original, string translated)
+    {
+        static IEnumerable<string> Figures(string value) =>
+            System.Text.RegularExpressions.Regex.Matches(InboxText.NormalizeDigits(value), @"[0-9]+(?:[.,][0-9]+)*").Select(m => m.Value);
+        return Figures(original).SequenceEqual(Figures(translated));
+    }
+
     public async Task<string> Translate(string input, string source, string target, CancellationToken ct)
     {
         if (input.Length > 2000)

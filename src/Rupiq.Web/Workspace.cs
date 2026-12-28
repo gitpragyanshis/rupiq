@@ -112,7 +112,7 @@ public sealed class Workspace(IHttpClientFactory factory, IConfiguration configu
             using var response = await client.PostAsync($"api/demo/{kind}?count={count}", null, ct);
             return Results.StatusCode((int)response.StatusCode);
         });
-        app.MapPost("/simulation/reset", async Task<IResult> (Workspace workspace, CancellationToken ct) =>
+        app.MapPost("/simulation/reset", async Task<IResult> (Workspace workspace, HttpContext context, CancellationToken ct) =>
         {
             if (workspace.Token is not null)
             {
@@ -123,6 +123,7 @@ public sealed class Workspace(IHttpClientFactory factory, IConfiguration configu
                     response.EnsureSuccessStatusCode();
                 }
             }
+            context.Response.Cookies.Delete(cookie, new CookieOptions { Path = "/" });
             return Results.NoContent();
         });
         app.MapPost("/simulation/history", async Task<IResult> (HistoryRequest request, Workspace workspace, CancellationToken ct) =>

@@ -146,12 +146,12 @@ public class ShoppingIntentTests
         };
         foreach (var language in ChatLanguages.All.Keys.Append("auto"))
         {
-            var result = await Route(new("AirPods 4", replies[language], language), new
+            var result = await Route(new("Headphones", replies[language], language, new("ask", "Which feature?", ["ANC", "Open back"])), new
             {
-                action = "anc",
-                detail = ""
+                action = "choose",
+                detail = "ANC"
             });
-            Assert.Equal(new ShoppingIntent("search", ShoppingPrompt.Anc), result);
+            Assert.Equal(new ShoppingIntent("search", "Headphones ANC available models"), result);
         }
     }
 

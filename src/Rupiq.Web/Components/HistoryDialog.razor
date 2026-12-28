@@ -5,7 +5,7 @@
 <div class="overlay" @onkeydown="OnKey">
     <section role="dialog" aria-modal="true" aria-labelledby="history-title">
         <div class="bar">
-            <h2 id="history-title">Generate spending history</h2>
+            <h2 id="history-title">Generate sample spending history</h2>
             <button class="link" aria-label="Close" disabled="@busy" @onclick="Closed"><Glyph Name="Close" /></button>
         </div>
         <form @onsubmit="Generate" @onsubmit:preventDefault>
@@ -50,7 +50,7 @@
             {
                 <p role="alert">Couldn’t generate history. Reload the dashboard and try again.</p>
             }
-            <button type="submit" class="primary" disabled="@(busy || Total != 100)">@(busy ? "Generating…" : "Generate history")</button>
+            <button type="submit" class="primary" disabled="@(busy || Total != 100)">@(busy ? "Generating…" : "Generate sample history")</button>
         </form>
     </section>
 </div>

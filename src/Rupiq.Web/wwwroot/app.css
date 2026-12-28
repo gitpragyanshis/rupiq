@@ -177,7 +177,12 @@ form { gap: 16px; }
 .demo-notice > span, .simulation-note > span { margin-right: auto; }
 .demo-notice .link, .simulation-note .link { background: transparent; font-size: inherit; padding: 6px 2px; }
 .demo-notice .link:hover, .simulation-note .link:hover { text-decoration: underline; }
-.simulation { margin-top: 18px; container-type: inline-size; }
+.simulation { scroll-margin-block: 96px; width: 100%; max-height: none; overflow: visible; margin-top: 18px; container-type: inline-size; padding: 16px; background: #f0eefc; border: 1px solid #e1dcfa; border-radius: 16px; }
+.simulation h2 { margin: 0; font-size: 17px; color: #352b76; }
+.simulation > p { margin: 4px 0 12px; font-size: 13px; line-height: 1.45; color: #544f70; }
+@media (max-width: 620px) {
+    .simulation { padding: 12px; }
+}
 .simulation-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .simulation-actions button {
     text-align: left; padding: 16px; gap: 12px; justify-content: flex-start;
@@ -198,7 +203,7 @@ form { gap: 16px; }
 .simulation-note { margin-top: 8px; color: var(--muted); }
 @container (max-width: 860px) {
     .simulation-actions { grid-template-columns: 1fr; gap: 6px; }
-    .simulation-actions button { padding: 10px 14px; }
+    .simulation-actions button { padding: 10px 12px; gap: 10px; white-space: normal; }
 }
 @media (max-width: 620px) {
     .demo-notice { padding: 10px 12px 4px; }

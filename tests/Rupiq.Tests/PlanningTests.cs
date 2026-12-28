@@ -49,13 +49,16 @@ public class PlanningTests
     }
 
     [Theory]
-    [InlineData("Sahu Store", "850.50")]
-    [InlineData("Sri Angadi", "375.50")]
-    [InlineData("Sharma Kirana", "642.25")]
-    [InlineData("Lakshmi Stores", "285.75")]
-    public async Task Aliases(string merchant, string expected)
+    [InlineData("Sahu Store", "ସାହୁ ଷ୍ଟୋର", "850.50")]
+    [InlineData("Sri Angadi", "ಶ್ರೀ ಅಂಗಡಿ", "375.50")]
+    [InlineData("Sharma Kirana", "शर्मा किराना", "642.25")]
+    [InlineData("Lakshmi Stores", "లక్ష్మి స్టోర్స్", "285.75")]
+    public async Task Aliases(string merchant, string spelling, string expected)
     {
-        Assert.Contains(expected, await Ask(new(), "How much did I spend at " + merchant + "?"));
+        using var client = new HttpClient();
+        var tools = new SpendingTools(new Reader(), Today, null) { Spellings = (_, _) => Task.FromResult(new[] { spelling }) };
+        var result = await new SpendingChat(client).Reply(new("How much did I spend at " + merchant + "?", []), tools, default).SingleAsync();
+        Assert.Contains(expected, result);
     }
 
     [Fact]
@@ -123,8 +126,8 @@ public class PlanningTests
         Assert.Contains("2,017.80", answer);
         Assert.Contains("8,071.20", answer);
         Assert.Contains("24,213.60", answer);
-        Assert.Contains("Which", await Ask(store.Get(Guid.NewGuid(), thread), "Reduce that by 20%"));
-        Assert.Contains("Which", await Ask(store.Get(user, Guid.NewGuid()), "Reduce that by 20%"));
+        Assert.Contains("category or merchant", await Ask(store.Get(Guid.NewGuid(), thread), "Reduce that by 20%"));
+        Assert.Contains("category or merchant", await Ask(store.Get(user, Guid.NewGuid()), "Reduce that by 20%"));
         Assert.Contains("3,225.00", await Ask(state, "How does that compare to last month?"));
         Assert.Contains("3,825.00", await Ask(state, "What about last month?"));
     }

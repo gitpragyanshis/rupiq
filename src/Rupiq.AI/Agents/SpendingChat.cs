@@ -14,6 +14,7 @@ public sealed class SpendingChat(HttpClient client, SarvamSettings? configuratio
     public async Task<(string Language, IAsyncEnumerable<string> Stream)> Localized(
         ChatRequest request, SpendingTools tools, CancellationToken ct, string? selectedItem = null)
     {
+        tools.AskFor = (fields, token) => ConversationQuestions.Ask(client, fields, "en-IN", false, token, fields: true);
         tools.Spellings = (merchant, token) => MerchantSpellings.Get(client, settings.Models.ToolCalling, merchant, token);
         var languages = new LanguageService(client, settings);
         var language = request.Language;
@@ -33,6 +34,10 @@ public sealed class SpendingChat(HttpClient client, SarvamSettings? configuratio
             tools.Memory.LastLanguage = language;
             tools.SeparateFacts = language != "en-IN";
             var summary = await tools.SelectedItem(selectedItem, ct);
+            if (tools.Caption != null)
+            {
+                return await LocalizeReport(languages, tools.Caption, summary, language, ct);
+            }
             if (language == "en-IN" || tools.LocalizedReply)
             {
                 return (language, Single(summary));
@@ -86,11 +91,36 @@ public sealed class SpendingChat(HttpClient client, SarvamSettings? configuratio
             }
             prose = answer.ToString();
         }
+        if (tools.Caption != null)
+        {
+            return await LocalizeReport(languages, tools.Caption, prose, language, ct);
+        }
         if (tools.LocalizedReply)
         {
             return (language, Single(prose));
         }
         return await TranslateReply(languages, tools, prose, language, ct);
+    }
+
+    private static async Task<(string Language, IAsyncEnumerable<string> Stream)> LocalizeReport(
+        LanguageService languages, string caption, string report, string language, CancellationToken ct)
+    {
+        if (language != "en-IN" && report.StartsWith(caption, StringComparison.Ordinal))
+        {
+            try
+            {
+                var translated = await languages.Translate(caption, "en-IN", language, ct);
+                if (ConversationQuestions.Safe(translated))
+                {
+                    return (language, Single(translated + report[caption.Length..]));
+                }
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is InvalidDataException or HttpRequestException or JsonException or OperationCanceledException)
+            {
+                // Keep the entire verified report readable in its original language.
+            }
+        }
+        return ("en-IN", Single(report));
     }
 
     private static async Task<(string Language, IAsyncEnumerable<string> Stream)> TranslateReply(
@@ -99,6 +129,10 @@ public sealed class SpendingChat(HttpClient client, SarvamSettings? configuratio
         try
         {
             var translated = await languages.Translate(prose, "en-IN", language, ct);
+            if (!LanguageService.SameFigures(prose, translated))
+            {
+                return ("en-IN", Single(tools.Assemble(prose)));
+            }
             return (language, Single(tools.Assemble(translated)));
         }
         catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or InvalidDataException or JsonException or TaskCanceledException)
@@ -128,7 +162,7 @@ public sealed class SpendingChat(HttpClient client, SarvamSettings? configuratio
             }
             if (limited)
             {
-                yield return "AI usage limit reached. Try later or ask a basic question like ‘How much did I spend?’";
+                yield return "AI usage limit reached.";
                 yield break;
             }
             yield return stream.Current;
@@ -151,7 +185,7 @@ public sealed class SpendingChat(HttpClient client, SarvamSettings? configuratio
         if (client.BaseAddress != SarvamBills.Endpoint || !client.DefaultRequestHeaders.Contains("api-subscription-key"))
         {
             yield return tools.HasReceipt ? tools.ReceiptDetails() :
-                "Rupiq AI chat is unavailable. I can still show your monthly total, top category or biggest purchase.";
+                "Live chat unavailable.";
             yield break;
         }
 
@@ -188,21 +222,38 @@ public sealed class SpendingChat(HttpClient client, SarvamSettings? configuratio
                 : SpendingTools.Clarify;
         }
         async Task Equivalent(CancellationToken token) => answer = await tools.Equivalent(token);
+        // A tool may identify the role of a number, never supply one absent from the user input.
+        var input = InboxText.NormalizeDigits(originalQuestion ?? request.Question);
+        bool Grounded(params decimal[] values)
+        {
+            var numbers = new List<decimal>();
+            foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(input, @"[-+]?\d+(?:[.,]\d+)*"))
+            {
+                if (decimal.TryParse(match.Value, System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.InvariantCulture, out var value))
+                {
+                    numbers.Add(value);
+                }
+            }
+            return values.All(x => x == 0 || numbers.Remove(x));
+        }
+
         async Task Budget(string rupees, string category, string merchant, CancellationToken token)
         {
-            answer = decimal.TryParse(rupees, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var cap)
+            answer = decimal.TryParse(rupees, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var cap) && Grounded(cap)
                 ? await tools.Budget(cap, category, merchant, token) : SpendingTools.Clarify;
         }
         async Task Savings(string percent, string category, string merchant, string scope, CancellationToken token)
         {
             answer = decimal.TryParse(percent, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var rate)
-                && scope is "previous" or "month" ? await tools.Savings(rate, category, merchant, scope == "previous", token) : SpendingTools.Clarify;
+                && Grounded(rate) && scope is "previous" or "month" ? await tools.Savings(rate, category, merchant, scope == "previous", token) : SpendingTools.Clarify;
         }
         async Task Goal(string name, string price, string months, string saved, CancellationToken token)
         {
             var format = System.Globalization.CultureInfo.InvariantCulture;
             var number = System.Globalization.NumberStyles.AllowDecimalPoint;
             answer = decimal.TryParse(price, number, format, out var cost) && int.TryParse(months, out var term) && decimal.TryParse(saved, number, format, out var balance)
+                && Grounded(cost, term, balance)
                 ? await tools.Plan(name, cost, term, balance, token) : SpendingTools.Clarify;
         }
         void Receipt() => answer = tools.ReceiptDetails();
@@ -268,9 +319,10 @@ public sealed class SpendingChat(HttpClient client, SarvamSettings? configuratio
 
         if (!coaching)
         {
-            if ((answer == null || answer == SpendingTools.Clarify) && tools.Style is { } style)
+            if (requestedClarification && answer == SpendingTools.Clarify &&
+                await ConversationQuestions.Ask(client, originalQuestion ?? request.Question, tools.ReplyLanguage, false, ct) is { } question)
             {
-                yield return tools.Say(style.Clarification);
+                yield return tools.Say(question);
                 yield break;
             }
             yield return answer ?? SpendingTools.Clarify;
@@ -289,7 +341,7 @@ public sealed class SpendingChat(HttpClient client, SarvamSettings? configuratio
         var messages = new[]
         {
             new { role = "system", content = RupiqPrompts.Coach(singleTip, tools.ReplyLanguage) },
-            new { role = "user", content = JsonSerializer.Serialize(new { Question = tools.Style == null ? request.Question : originalQuestion ?? request.Question, topCategoriesThisMonth = categories, previousAdvice = request.History.TakeLast(2).Select(t => t.Answer).ToArray() }) }
+            new { role = "user", content = JsonSerializer.Serialize(new { Question = !tools.Spoken ? request.Question : originalQuestion ?? request.Question, topCategoriesThisMonth = categories, previousAdvice = request.History.TakeLast(2).Select(t => t.Answer).ToArray() }) }
         };
         using var post = new HttpRequestMessage(HttpMethod.Post, "v2/chat/completions")
         {
@@ -298,6 +350,7 @@ public sealed class SpendingChat(HttpClient client, SarvamSettings? configuratio
         using var response = await client.SendAsync(post, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct));
+        var chunks = new List<string>();
         while (await reader.ReadLineAsync(ct) is { } line)
         {
             if (!line.StartsWith("data:", StringComparison.Ordinal))
@@ -308,6 +361,17 @@ public sealed class SpendingChat(HttpClient client, SarvamSettings? configuratio
             var data = line[5..].Trim();
             if (data == "[DONE]")
             {
+                // Validate the complete response before releasing any part to text or speech.
+                if (chunks.Count == 0 || System.Text.RegularExpressions.Regex.IsMatch(string.Concat(chunks),
+                    @"(?i)[\p{N}\p{Sc}%]|https?://|\b(?:inr|rupees?|percent)\b"))
+                {
+                    yield return "Unverified coaching response. Try a spending or budget calculation.";
+                    yield break;
+                }
+                foreach (var part in chunks)
+                {
+                    yield return !tools.Spoken ? part : tools.Say(part);
+                }
                 yield break;
             }
 
@@ -321,7 +385,7 @@ public sealed class SpendingChat(HttpClient client, SarvamSettings? configuratio
             if (choices[0].TryGetProperty("delta", out var delta) && delta.TryGetProperty("content", out var content)
                 && content.ValueKind == JsonValueKind.String && content.GetString() is { Length: > 0 } chunk)
             {
-                yield return tools.Style == null ? chunk : tools.Say(chunk);
+                chunks.Add(chunk);
             }
         }
         throw new IOException("The chat stream ended prematurely.");

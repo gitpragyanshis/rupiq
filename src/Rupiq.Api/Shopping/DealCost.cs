@@ -13,7 +13,7 @@ internal sealed record DealCost(DealFinder.Listing Item, decimal? Delivery, deci
         decimal.Parse(Regex.Replace(text, @"[^0-9.]", "").TrimStart('.'), CultureInfo.InvariantCulture);
 
     private static string Normalize(string text) =>
-        Regex.Replace(Regex.Replace(text.Trim().TrimEnd('.'), $@"\b(?:(?:to|in|across|for)\s+)?{DealFinder.City}", "", Options),
+        Regex.Replace(Regex.Replace(text.Trim().TrimEnd('.'), $@"\b(?:(?:to|in|across|for)\s+)?{ShoppingLocation.Current.Destination}", "", Options),
             @"\s+", " ").Trim(' ', ':', '-', '·');
 
     // Match the full clause. Extra conditions like "with membership" must never turn into zero fees.

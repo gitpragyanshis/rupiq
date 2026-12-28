@@ -41,7 +41,12 @@ public class ChatLanguageTests
     [InlineData("कल मैंने कितना खर्च किया?")]
     public async Task PastHindiSpendingMeansYesterday(string question)
     {
-        var chat = new SpendingChat(Client(new Provider()));
+        var provider = new Provider();
+        provider.Add(new
+        {
+            translated_text = "कुल खर्च"
+        });
+        var chat = new SpendingChat(Client(provider));
         var result = await chat.Localized(new(question, [], Language: "hi-IN"),
             new(new Reader(), new(2026, 12, 25), null), default);
         Assert.Contains("24 Dec 2026", await result.Stream.SingleAsync());
@@ -53,7 +58,12 @@ public class ChatLanguageTests
         Assert.Equal("od-IN", ChatLanguages.VoiceLanguage("Grocery re kete kharcha hela", "od-IN", "hi-IN"));
         var tools = new SpendingTools(new Reader(), new(2026, 12, 25), null);
         await tools.Report("total", "2026-11-01", "2026-11-30", "", "", 10, default);
-        var hindi = await new SpendingChat(Client(new Provider())).Localized(new("Sabse zyada kharch kahan", [], Language: "hi-IN"), tools, default);
+        var provider = new Provider();
+        provider.Add(new
+        {
+            translated_text = "पिछले महीने का खर्च"
+        });
+        var hindi = await new SpendingChat(Client(provider)).Localized(new("Sabse zyada kharch kahan", [], Language: "hi-IN"), tools, default);
         Assert.Contains("01 Nov 2026", await hindi.Stream.SingleAsync());
         var answer = await new SpendingChat(Client(new Provider())).Reply(new("How much did I spend on dining?", []), tools, default).SingleAsync();
         Assert.Contains("01 Nov 2026", answer);
@@ -112,6 +122,13 @@ public class ChatLanguageTests
                     translated_text = "Total\nTop item\nProducts"
                 });
             }
+            else if (language != "en-IN")
+            {
+                provider.Add(new
+                {
+                    translated_text = "Localized receipt summary"
+                });
+            }
             var chat = new SpendingChat(client);
             var result = await chat.Localized(new("I am saying, what all have I purchased from Big Basket?", [], Language: language),
                 new(new Baskets(), new(2026, 12, 25), null), default);
@@ -150,7 +167,15 @@ public class ChatLanguageTests
         });
         Route("clarify", "{}");
         Route("purchases", """{"merchant":"BigBasket","item":"","limit":20}""");
+        provider.Add(new
+        {
+            translated_text = "ମୋଟ ଖର୍ଚ୍ଚ"
+        });
         Route("repeat_period", """{"period":"last 3 months"}""");
+        provider.Add(new
+        {
+            translated_text = "ମୋଟ ଖର୍ଚ୍ଚ"
+        });
         var chat = new SpendingChat(client);
         var memory = new SpendingContext();
         SpendingTools Tools() => new(new Baskets(), new(2026, 12, 25), null, memory);
@@ -158,7 +183,8 @@ public class ChatLanguageTests
         var first = await chat.Localized(new(question, [], Language: "od-IN"), Tools(), default);
         var initial = await first.Stream.SingleAsync();
         Assert.Contains("₹700.00", initial);
-        Assert.Contains("ଚାଉଳ", initial);
+        Assert.Contains("Rice", initial);
+        Assert.Contains("ମୋଟ ଖର୍ଚ୍ଚ", initial);
         var follow = await chat.Localized(new("Last 3 masare dekha.", [new(question, initial, "od-IN")]), Tools(), default);
         var answer = await follow.Stream.SingleAsync();
         Assert.Equal("od-IN", follow.Language);
@@ -166,7 +192,7 @@ public class ChatLanguageTests
         Assert.Contains("01 Oct 2026", answer);
         Assert.Contains("₹1,050.00", answer);
         Assert.Contains("₹750.00", answer);
-        Assert.Equal(4, provider.Calls.Count);
+        Assert.Equal(6, provider.Calls.Count);
     }
 
     [Fact]
@@ -191,11 +217,13 @@ public class ChatLanguageTests
             language_code = "od-IN"
         });
         Route("purchases", """{"period":"last month","merchant":"Sahu Store","item":"","limit":10}""");
+        Route("spellings", """{"names":"ସାହୁ ଷ୍ଟୋର"}""");
         provider.Add(new
         {
             translated_text = "କିଛି ମିଳିଲାନି"
         });
         Route("repeat_period", """{"period":"this month"}""");
+        Route("spellings", """{"names":"ସାହୁ ଷ୍ଟୋର"}""");
         provider.Add(new
         {
             translated_text = "କିଣା ଜିନିଷ"
@@ -210,7 +238,7 @@ public class ChatLanguageTests
         Assert.Contains("01 Dec 2026", answer);
         Assert.Contains("₹850.50", answer);
         Assert.Single(provider.Calls, c => c.Path == "/text-lid");
-        Assert.Contains("Romanized Odia", provider.Calls[3].Body);
+        Assert.Contains("Romanized Odia", provider.Calls[4].Body);
     }
 
     private sealed class ShopReader : ISpendingReader
@@ -450,6 +478,13 @@ public class ChatLanguageTests
         var decision = await new ConversationPlanner(client).Decide(request, new(), default);
         Assert.Equal("proceed", decision.Action);
         Assert.Equal(expected, decision.Language);
+        if (expected != "en-IN")
+        {
+            provider.Add(new
+            {
+                translated_text = "Localized caption"
+            });
+        }
         var tools = new SpendingTools(new Reader(), new(2026, 12, 24), null);
         var reply = await new SpendingChat(client).Localized(request with
         {
@@ -457,6 +492,22 @@ public class ChatLanguageTests
         }, tools, default);
         Assert.Equal(expected, reply.Language);
         Assert.Contains("₹123.45", string.Concat(await reply.Stream.ToListAsync()));
+        Assert.Equal(expected == "en-IN" ? 0 : 1, provider.Calls.Count);
+        Assert.All(provider.Calls, call => Assert.Equal("/translate", call.Path));
+    }
+
+    [Theory]
+    [InlineData("My dining budget is ₹10,000", "₹9,876.55")]
+    [InlineData("Cut dining by 20%", "₹24.69")]
+    public async Task ExplicitCalculationsDoNotDependOnShoppingRouting(string question, string expected)
+    {
+        using var provider = new Provider();
+        using var client = Client(provider);
+        var request = new ChatRequest(question, []);
+        var decision = await new ConversationPlanner(client).Decide(request, new(), default);
+        Assert.Equal("proceed", decision.Action);
+        var answer = await new SpendingChat(client).Localized(request, new(new Reader(), new(2026, 12, 24), null), default);
+        Assert.Contains(expected, await answer.Stream.SingleAsync());
         Assert.Empty(provider.Calls);
     }
 
@@ -473,7 +524,7 @@ public class ChatLanguageTests
     }
 
     [Fact]
-    public async Task SpokenTotalsUseLocalPhrasingAndKeepExactPaiseInEveryVoiceLanguage()
+    public async Task SpokenTotalsTranslateOnlyCaptionsAndKeepExactPaiseInEveryVoiceLanguage()
     {
         var provider = new Provider();
         using var client = Client(provider);
@@ -481,6 +532,13 @@ public class ChatLanguageTests
         foreach (var language in ChatLanguages.All.Keys.Where(ChatLanguages.CanSpeak))
         {
             var tools = new SpendingTools(new Reader(), new(2026, 12, 24), null);
+            if (language != "en-IN")
+            {
+                provider.Add(new
+                {
+                    translated_text = language == "od-IN" ? "ମୋଟ ଖର୍ଚ୍ଚ" : "Localized caption"
+                });
+            }
             var reply = await chat.Localized(new("How much did I spend this month?", [], Language: language), tools, default);
             var display = Assert.Single(await reply.Stream.ToListAsync());
             var spoken = SpeechRequest.FromReply(display, language);
@@ -492,19 +550,31 @@ public class ChatLanguageTests
             Assert.DoesNotContain("{", spoken.Text);
             if (language == "od-IN")
             {
-                Assert.Equal("ଏ ମାସରେ ଏଯାଏଁ ଆପଣଙ୍କର ₹123.45 ଖର୍ଚ୍ଚ ହେଇଛି।", spoken.Text);
+                Assert.Equal("ମୋଟ ଖର୍ଚ୍ଚ — ₹123.45", spoken.Text);
             }
         }
-        Assert.Empty(provider.Calls);
+        Assert.Equal(10, provider.Calls.Count);
+        Assert.All(provider.Calls, call =>
+        {
+            Assert.Equal("/translate", call.Path);
+            var body = JsonSerializer.Deserialize<JsonElement>(call.Body);
+            Assert.Equal("sarvam-translate:v1", body.GetProperty("model").GetString());
+            Assert.Equal("Total spending so far this month", body.GetProperty("input").GetString());
+            Assert.DoesNotContain("123.45", call.Body);
+        });
     }
 
     [Fact]
-    public async Task OdiaQuestionOnlyNeedsInboundTranslationForLocalReport()
+    public async Task OdiaQuestionKeepsMerchantAndAmountsOutOfTranslation()
     {
         var provider = new Provider();
         provider.Add(new
         {
             translated_text = "Biggest purchase last month"
+        });
+        provider.Add(new
+        {
+            translated_text = "ଗତ ମାସରେ ସବୁଠୁ ବଡ଼ ଖର୍ଚ୍ଚ"
         });
         using var client = Client(provider);
         var chat = new SpendingChat(client);
@@ -514,7 +584,8 @@ public class ChatLanguageTests
         Assert.Contains("ଗତ ମାସରେ", text);
         Assert.Contains("Shop 24", text);
         Assert.Contains("30 Nov 2026", text);
-        Assert.DoesNotContain("Shop 24", Assert.Single(provider.Calls).Body);
+        Assert.Equal(2, provider.Calls.Count);
+        Assert.All(provider.Calls, call => Assert.DoesNotContain("Shop 24", call.Body));
     }
 
     [Theory]

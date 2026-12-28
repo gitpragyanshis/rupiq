@@ -33,7 +33,8 @@ internal sealed record InboxField(string Instruction, string[] Values)
             }
         }
         string[] Matches(string pattern) => Regex.Matches(text, pattern).Select(m => m.Value).ToArray();
-        var money = Matches(@"₹\s*[0-9]+(?:\.[0-9]{1,2})?(?![0-9]|\.[0-9])");
+        const string amountPattern = @"₹\s*[0-9]+(?:\.[0-9]{1,2})?(?![0-9]|\.[0-9])";
+        var money = Matches(amountPattern);
         var codes = Matches(@"\b[A-Z][A-Z0-9]{4,23}\b");
         var rates = Matches(@"\b[0-9]{1,3}%");
         var references = Matches(@"\b[0-9]{12}\b");
@@ -52,17 +53,20 @@ internal sealed record InboxField(string Instruction, string[] Values)
             var lines = text.Split('\n').Where(line => line.StartsWith("+ ", StringComparison.Ordinal)).ToArray();
             for (int i = 0; i < lines.Length; i++)
             {
-                Add($"item{i}", $"Select purchased line number {i + 1} in order, including its printed amount. Exclude totals, fees and discounts.", lines);
+                Add($"item{i}", $"Verify charge line {i + 1} marked + in the body, including its amount. A billed service fee is a charge. Exclude totals and discounts.", [lines[i]]);
             }
             Add("reference", "Select the completed payment reference or UTR.", references);
-            Add("total", "Select the total actually paid, excluding individual line prices.", money);
+            Add("total", "Select the full payment including fees, excluding individual line prices.",
+                Regex.Matches(text.Split('\n')[0], amountPattern).Select(match => match.Value));
         }
         if (rates.Length > 0)
         {
             Add("code", "Select the redeemable promotion code.", codes);
             Add("percent", "Select the percentage discount.", rates);
-            Add("minimum", "Select the minimum qualifying order amount.", money);
-            Add("cap", "Select the maximum discount in rupees.", money);
+            Add("minimum", "Select the order threshold before 'or more'. Zero is a valid threshold.",
+                money.Where(amount => text.Contains(amount + " or more", StringComparison.OrdinalIgnoreCase)));
+            Add("cap", "Select the maximum saving in rupees after 'up to'.",
+                money.Where(amount => text.Contains("up to " + amount + ".", StringComparison.OrdinalIgnoreCase)));
         }
         return fields;
     }

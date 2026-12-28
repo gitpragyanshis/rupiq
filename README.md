@@ -4,7 +4,7 @@
 
 Rupiq is a multilingual personal finance assistant for people who pay by UPI, keep paper receipts and get bills in more than one language. It connects the records behind a purchase, explains what changed this month and helps you decide what you can afford next.
 
-[Try the demo](#try-the-demo) · [Live results](#what-we-verified) · [How it works](#how-it-works) · [Run locally](#run-locally) · [Beyond the hackathon](#beyond-the-hackathon)
+**[Try Live Demo](https://environment-acne-launch-retreat.trycloudflare.com/?sample=1)** · [Demo Walkthrough](#demo-walkthrough) · [Live results](#what-we-verified) · [How it works](#how-it-works) · [Run locally](#run-locally) · [Beyond the hackathon](#beyond-the-hackathon)
 
 In a live demo, a café receipt, a UPI confirmation and a bank statement each showed **₹320.25**. Adding all three would put **₹960.75** on the dashboard. Rupiq recorded ₹320.25 once and linked the other two records. You can open each source and see why ₹640.50 was excluded.
 
@@ -12,9 +12,22 @@ In a live demo, a café receipt, a UPI confirmation and a bank statement each sh
 
 *Personal Finance · 23 chat languages · 11 spoken reply languages · Built with Sarvam AI*
 
-## Try the demo
+## From a receipt to a buying decision
 
-Open the presenter’s demo link or [run locally](#run-locally). Look for **Sample data only**. A guest workspace lasts 24 hours. The emails, documents, coupon codes and spending history are synthetic. The configured Sarvam APIs process them live. No bank or mailbox sign-in is needed.
+```mermaid
+flowchart TD
+    A["Overview · Generate sample history, emails and coupons"] --> B["Inbox · Review receipts and see duplicates linked"]
+    B --> C["Ask by voice or text in your language<br/>Where did my money go?"]
+    C --> D["Money Doctor · Explore what you could save"]
+    D --> E{"Can I afford it after bills,<br/>essentials and savings?"}
+    E -->|Save for later| F["Plan savings in Chat"]
+    E -->|Compare within budget| G["Smart Buy · Check price and delivery<br/>on merchant pages using your PIN"]
+    G --> H["Savings · Track a target price<br/>and check matching coupons"]
+```
+
+## Demo Walkthrough
+
+Select **Try Live Demo** above. If the temporary tunnel is offline, [run locally](#run-locally). Look for **Sample data only**. A guest workspace lasts 24 hours. The emails, documents, coupon codes and spending history are synthetic. The configured Sarvam APIs process them live. No bank or mailbox sign-in is needed.
 
 **Start on Overview → Generate sample data.** Each generator opens a form before it creates anything.
 

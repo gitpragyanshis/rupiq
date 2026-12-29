@@ -4,7 +4,7 @@
 
 Rupiq is a multilingual personal finance assistant for people who pay by UPI, keep paper receipts and get bills in more than one language. It connects the records behind a purchase, explains what changed this month and helps you decide what you can afford next.
 
-**[Try Live Demo](https://environment-acne-launch-retreat.trycloudflare.com/?sample=1)** · [Demo Walkthrough](#demo-walkthrough) · [Live results](#what-we-verified) · [How it works](#how-it-works) · [Run locally](#run-locally) · [Beyond the hackathon](#beyond-the-hackathon)
+**[Try Live Demo](https://negotiation-jerusalem-separately-assumed.trycloudflare.com/?sample=1)** · [Demo Walkthrough](#demo-walkthrough) · [Live results](#what-we-verified) · [How it works](#how-it-works) · [Run locally](#run-locally) · [Beyond the hackathon](#beyond-the-hackathon)
 
 In a live demo, a café receipt, a UPI confirmation and a bank statement each showed **₹320.25**. Adding all three would put **₹960.75** on the dashboard. Rupiq recorded ₹320.25 once and linked the other two records. You can open each source and see why ₹640.50 was excluded.
 
@@ -132,10 +132,20 @@ Run `make test` for automated checks. To include the PostgreSQL cases, set `RUPI
 
 ## Beyond the hackathon
 
+Our goal is to help people understand yesterday’s spending and plan tomorrow’s purchases in the language they’re most comfortable using.
+
 These are product plans. Today Rupiq uses a simulated inbox, checks merchant pages on demand and leaves checkout to the user.
 
 **Public price tracking for Smart Buy.** Build a separate scraping service for publicly accessible product pages where automated access is permitted. Group requests across users by merchant, exact variant and delivery area. Refresh each shared observation at least once every 24 hours. Keep personal wishlists, target prices and coupons private. Merchant layouts change, inventory varies by PIN and access can fail. Respect rate limits and access restrictions, expire stale observations and recheck the selected offer before checkout.
 
 **Payments in one place.** Bring bills and purchases into a single payment flow through authorized payment partners. Show the payee, final amount and fees before explicit approval. Match the resulting payment reference to its receipt and statement so the same purchase still appears once.
 
+**Budget-controlled virtual cards.** Work with a regulated issuer to offer single-use virtual cards with limits set by the user. For example, someone who budgets ₹15,000 for a phone could cap the card at ₹15,000. Rupiq would match the payment to the receipt and statement so the purchase appears once.
+
 **Opt-in bank and email imports.** Let each person choose the accounts, message types and date range they want to share. Show what was imported and why. Provide separate controls to revoke future access and delete previously imported data.
+
+### How Rupiq could earn revenue
+
+**Opt-in merchant offers.** People could choose to see offers for products they search for or save to a wishlist. Rupiq could earn referral fees on eligible purchases and clearly label sponsored offers. Commissions would never influence rankings or affordability advice. Personal financial records would stay out of advertising profiles.
+
+**Optional subscription.** Keep core expense tracking, reconciliation and spending insights free. A paid plan could add family budgets, advanced financial planning, automatic price alerts and higher document-processing limits.

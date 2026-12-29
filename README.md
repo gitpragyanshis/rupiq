@@ -4,7 +4,7 @@
 
 Rupiq is a multilingual personal finance assistant for people who pay by UPI, keep paper receipts and get bills in more than one language. It connects the records behind a purchase, explains what changed this month and helps you decide what you can afford next.
 
-**[Try Live Demo](https://negotiation-jerusalem-separately-assumed.trycloudflare.com/?sample=1)** · [Demo Walkthrough](#demo-walkthrough) · [Live results](#what-we-verified) · [How it works](#how-it-works) · [Run locally](#run-locally) · [Beyond the hackathon](#beyond-the-hackathon)
+**[Try Live Demo](https://clusters-card-sectors-receptors.trycloudflare.com/?sample=1)** · [Demo Walkthrough](#demo-walkthrough) · [Live results](#what-we-verified) · [How it works](#how-it-works) · [Run locally](#run-locally) · [Beyond the hackathon](#beyond-the-hackathon)
 
 In a live demo, a café receipt, a UPI confirmation and a bank statement each showed **₹320.25**. Adding all three would put **₹960.75** on the dashboard. Rupiq recorded ₹320.25 once and linked the other two records. You can open each source and see why ₹640.50 was excluded.
 
